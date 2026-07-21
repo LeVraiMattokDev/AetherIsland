@@ -28,6 +28,12 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 
 
+## Redessine en continu : nécessaire pour que les jauges de production et
+## les décomptes de chantier avancent sans attendre une interaction.
+func _process(_delta: float) -> void:
+	queue_redraw()
+
+
 func set_village(v: Village) -> void:
 	village = v
 	queue_redraw()
@@ -61,8 +67,13 @@ func _handle_click(cell: Vector2i) -> void:
 	if selected_build_id != "":
 		var res := village.place(selected_build_id, cell.x, cell.y)
 		if res.get("ok", false):
-			var bname := String(GameData.get_def(selected_build_id).get("name", ""))
-			action_feedback.emit("%s construit !" % bname, true)
+			var def := GameData.get_def(selected_build_id)
+			var bname := String(def.get("name", ""))
+			var build_time := float(def.get("build_time", 0.0))
+			if build_time > 0.0:
+				action_feedback.emit("%s en construction (%ds)." % [bname, ceili(build_time)], true)
+			else:
+				action_feedback.emit("%s construit !" % bname, true)
 			village_changed.emit()
 			# On reste en mode construction pour enchaîner les poses.
 			queue_redraw()
@@ -131,6 +142,11 @@ func _draw_building(b: Dictionary) -> void:
 	var def := GameData.get_def(b.get("id", ""))
 	var pos := Vector2(int(b.x) * cs, int(b.y) * cs)
 	var pad := 6.0
+
+	if float(b.get("time_left", 0.0)) > 0.0:
+		_draw_construction(b, def, pos, pad)
+		return
+
 	var inner := Rect2(pos + Vector2(pad, pad), Vector2(cs - pad * 2, cs - pad * 2))
 
 	draw_rect(inner, def.get("color", Color.GRAY))
@@ -158,6 +174,33 @@ func _draw_building(b: Dictionary) -> void:
 		# Pastille "prêt à récolter".
 		if frac >= 0.98:
 			draw_circle(pos + Vector2(cs - pad - 4, pad + 4), 5.0, Color("6ee7a0"))
+
+
+## Rendu d'un bâtiment en chantier : couleur assombrie, contour "chantier",
+## icône estompée, barre de progression et décompte en secondes.
+func _draw_construction(b: Dictionary, def: Dictionary, pos: Vector2, pad: float) -> void:
+	var cs := GameData.CELL_SIZE
+	var inner := Rect2(pos + Vector2(pad, pad), Vector2(cs - pad * 2, cs - pad * 2))
+	var base_col: Color = def.get("color", Color.GRAY)
+	draw_rect(inner, base_col.darkened(0.5))
+	draw_rect(inner, Color("f2c14e"), false, 2.0)
+
+	var icon := String(def.get("icon", "?"))
+	var icon_size := _font.get_string_size(icon, HORIZONTAL_ALIGNMENT_LEFT, -1, 14)
+	draw_string(_font, pos + Vector2((cs - icon_size.x) * 0.5, cs * 0.42), icon,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1, 1, 1, 0.7))
+
+	var build_time := maxf(float(def.get("build_time", 1.0)), 0.01)
+	var time_left := float(b.get("time_left", 0.0))
+	var frac := clampf(1.0 - (time_left / build_time), 0.0, 1.0)
+	var bar_bg := Rect2(pos.x + pad, pos.y + cs - pad - 14, cs - pad * 2, 5)
+	draw_rect(bar_bg, Color(0, 0, 0, 0.5))
+	draw_rect(Rect2(bar_bg.position, Vector2(bar_bg.size.x * frac, bar_bg.size.y)), Color("f2c14e"))
+
+	var label := "%ds" % ceili(time_left)
+	var label_size := _font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11)
+	draw_string(_font, pos + Vector2((cs - label_size.x) * 0.5, cs - pad - 1), label,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("f2c14e"))
 
 
 func _draw_hover() -> void:

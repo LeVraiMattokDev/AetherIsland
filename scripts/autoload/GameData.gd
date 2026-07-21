@@ -22,6 +22,22 @@ const RESOURCE_COLORS := {
 	"elixir": Color("c471ed"),
 }
 
+# --- Ouvriers --------------------------------------------------------------
+# Chaque chantier occupe un ouvrier jusqu'à la fin de sa construction. Le
+# village démarre avec START_WORKERS et peut en employer jusqu'à MAX_WORKERS.
+const START_WORKERS := 2
+const MAX_WORKERS := 6
+
+# Coût en or du 3e, 4e, 5e et 6e ouvrier (index 0 -> 3e ouvrier, etc.).
+const WORKER_COSTS := [500, 1200, 2500, 5000]
+
+
+## Coût pour employer l'ouvrier suivant, ou -1 si déjà au maximum.
+func worker_cost(current_count: int) -> int:
+	if current_count >= MAX_WORKERS:
+		return -1
+	return WORKER_COSTS[current_count - START_WORKERS]
+
 # --- Catalogue des bâtiments --------------------------------------------
 # Chaque définition :
 #   name            : nom affiché
@@ -34,6 +50,8 @@ const RESOURCE_COLORS := {
 #   hp              : points de vie
 #   dps             : dégâts/seconde (défenses)
 #   atk_range       : portée en cases (défenses)
+#   build_time      : durée du chantier en secondes (0 = instantané, sans
+#                      ouvrier — c'est le cas des murs, comme dans CoC)
 #   color / icon    : rendu visuel
 const CATALOG := {
 	"town_hall": {
@@ -47,6 +65,7 @@ const CATALOG := {
 		"hp": 450,
 		"dps": 0.0,
 		"atk_range": 0.0,
+		"build_time": 0.0,
 		"color": Color("d4af37"),
 		"icon": "HDV",
 	},
@@ -61,6 +80,7 @@ const CATALOG := {
 		"hp": 200,
 		"dps": 0.0,
 		"atk_range": 0.0,
+		"build_time": 10.0,
 		"color": Color("caa437"),
 		"icon": "Or",
 	},
@@ -75,6 +95,7 @@ const CATALOG := {
 		"hp": 200,
 		"dps": 0.0,
 		"atk_range": 0.0,
+		"build_time": 10.0,
 		"color": Color("9b4dca"),
 		"icon": "Éx",
 	},
@@ -89,6 +110,7 @@ const CATALOG := {
 		"hp": 400,
 		"dps": 0.0,
 		"atk_range": 0.0,
+		"build_time": 20.0,
 		"color": Color("8f7420"),
 		"icon": "$Or",
 	},
@@ -103,6 +125,7 @@ const CATALOG := {
 		"hp": 400,
 		"dps": 0.0,
 		"atk_range": 0.0,
+		"build_time": 20.0,
 		"color": Color("6a2f96"),
 		"icon": "$Éx",
 	},
@@ -117,6 +140,7 @@ const CATALOG := {
 		"hp": 420,
 		"dps": 9.0,
 		"atk_range": 4.0,
+		"build_time": 30.0,
 		"color": Color("8a8f98"),
 		"icon": "Cn",
 	},
@@ -131,6 +155,7 @@ const CATALOG := {
 		"hp": 380,
 		"dps": 11.0,
 		"atk_range": 5.0,
+		"build_time": 45.0,
 		"color": Color("6f7a8a"),
 		"icon": "Ar",
 	},
@@ -145,6 +170,7 @@ const CATALOG := {
 		"hp": 300,
 		"dps": 0.0,
 		"atk_range": 0.0,
+		"build_time": 0.0,
 		"color": Color("7d7566"),
 		"icon": "▦",
 	},

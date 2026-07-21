@@ -18,12 +18,14 @@ var _gold_label: Label
 var _elixir_label: Label
 var _prod_label: Label
 var _dps_label: Label
+var _workers_label: Label
 var _feedback: Label
 var _feedback_timer := 0.0
 
 # Panneau de construction.
 var _build_buttons: Dictionary = {}
 var _cancel_btn: Button
+var _buy_worker_btn: Button
 
 
 func _ready() -> void:
@@ -40,6 +42,7 @@ func _process(delta: float) -> void:
 		return
 	village.tick(delta)
 	_refresh_topbar()
+	_refresh_build_panel()
 
 	if _feedback_timer > 0.0:
 		_feedback_timer -= delta
@@ -124,6 +127,8 @@ func _build_topbar() -> Control:
 	row.add_child(_prod_label)
 	_dps_label = _stat_label(Color("ef8f6f"))
 	row.add_child(_dps_label)
+	_workers_label = _stat_label(Color("8fd1ff"))
+	row.add_child(_workers_label)
 
 	_feedback = Label.new()
 	_feedback.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -185,6 +190,18 @@ func _build_side_panel() -> Control:
 	_add_section(box, "Défenses", ["cannon", "archer_tower", "wall"])
 
 	box.add_child(_thin_separator())
+	var workers_head := Label.new()
+	workers_head.text = "Ouvriers"
+	workers_head.add_theme_color_override("font_color", Color("9aa4bf"))
+	box.add_child(workers_head)
+
+	_buy_worker_btn = Button.new()
+	_buy_worker_btn.custom_minimum_size = Vector2(0, 44)
+	_buy_worker_btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_buy_worker_btn.pressed.connect(_on_buy_worker)
+	box.add_child(_buy_worker_btn)
+
+	box.add_child(_thin_separator())
 
 	var collect_all := Button.new()
 	collect_all.text = "Tout récolter"
@@ -238,6 +255,15 @@ func _on_cancel_pressed() -> void:
 	_refresh_build_panel()
 
 
+func _on_buy_worker() -> void:
+	var res := village.buy_worker()
+	if res.get("ok", false):
+		_show_feedback("Nouvel ouvrier employé !", true)
+		_on_village_changed()
+	else:
+		_show_feedback(String(res.get("error", "Impossible.")), false)
+
+
 func _on_build_pressed(id: String) -> void:
 	if _grid.selected_build_id == id:
 		_grid.set_build_mode("")
@@ -261,7 +287,11 @@ func _on_collect_all() -> void:
 func _on_building_selected(index: int) -> void:
 	var b: Dictionary = village.buildings[index]
 	var def := GameData.get_def(b.get("id", ""))
-	_show_feedback("%s — %d PV" % [def.get("name", "?"), int(def.get("hp", 0))], true)
+	var time_left := float(b.get("time_left", 0.0))
+	if time_left > 0.0:
+		_show_feedback("%s — en construction (%ds restantes)" % [def.get("name", "?"), ceili(time_left)], true)
+	else:
+		_show_feedback("%s — %d PV" % [def.get("name", "?"), int(def.get("hp", 0))], true)
 
 
 func _on_village_changed() -> void:
@@ -292,6 +322,7 @@ func _refresh_topbar() -> void:
 		int(village.production_per_min("gold")),
 		int(village.production_per_min("elixir"))]
 	_dps_label.text = "Défense : %d DPS" % int(village.total_dps())
+	_workers_label.text = "👷 Ouvriers : %d/%d occupés" % [village.workers_busy(), village.workers]
 
 
 func _refresh_build_panel() -> void:
@@ -303,12 +334,26 @@ func _refresh_build_panel() -> void:
 		var placed := village.count_of(id)
 		var maxc := int(def.get("max_count", 0))
 		var cost_txt := _cost_text(def.get("cost", {}))
-		btn.text = "%s  (%d/%d)\n%s" % [def.get("name", id), placed, maxc, cost_txt]
+		var needs_worker := float(def.get("build_time", 0.0)) > 0.0
+		var no_worker := needs_worker and village.workers_free() <= 0
+		var suffix := "\n(Aucun ouvrier libre)" if no_worker else ""
+		btn.text = "%s  (%d/%d)\n%s%s" % [def.get("name", id), placed, maxc, cost_txt, suffix]
 		var affordable := village.can_afford(def.get("cost", {}))
 		var full := placed >= maxc
-		btn.disabled = full or not affordable
+		btn.disabled = full or not affordable or no_worker
 		btn.button_pressed = (_grid.selected_build_id == id)
 	_cancel_btn.disabled = (_grid.selected_build_id == "")
+	_refresh_workers_panel()
+
+
+func _refresh_workers_panel() -> void:
+	var cost := GameData.worker_cost(village.workers)
+	if cost < 0:
+		_buy_worker_btn.text = "Ouvriers au maximum (%d)" % GameData.MAX_WORKERS
+		_buy_worker_btn.disabled = true
+	else:
+		_buy_worker_btn.text = "Employer un ouvrier — %d Or" % cost
+		_buy_worker_btn.disabled = not village.can_afford({"gold": cost})
 
 
 func _cost_text(cost: Dictionary) -> String:

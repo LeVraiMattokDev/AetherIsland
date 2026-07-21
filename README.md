@@ -12,6 +12,7 @@ sont bâtis sur une **île volante et volcanique**. Ce dépôt contient la
 | **Village** | Grille de placement avec un **Hôtel de Ville (HDV) de niveau 1** au centre. |
 | **Défenses** | Canon, Tour d'archers et Murs, avec points de vie et DPS. |
 | **Économie** | **Or** et **Élixir** : collecteurs produisant en continu, réserves (capacité de stockage), récolte et dépenses lors des constructions. |
+| **Ouvriers** | Chaque chantier occupe un ouvrier le temps de la construction. Le village démarre avec **2 ouvriers** et peut en employer jusqu'à **6** (coût croissant en or). Les murs se posent instantanément, sans ouvrier. |
 
 ## Structure du projet
 
@@ -54,6 +55,10 @@ Les données sont enregistrées dans le dossier `user://` de Godot :
    ressources, dans la limite de la **capacité de stockage**.
 5. Construire des **réserves** pour augmenter la capacité, et des
    **défenses** pour protéger le village.
+6. Chaque construction (sauf les murs) occupe un **ouvrier** pendant sa
+   durée de chantier. Avec 2 ouvriers, 2 chantiers peuvent avancer en même
+   temps ; au-delà, il faut attendre qu'un ouvrier se libère ou en employer
+   un nouveau (jusqu'à 6) depuis le panneau **Construction**.
 
 ## Prochaines étapes envisagées
 
