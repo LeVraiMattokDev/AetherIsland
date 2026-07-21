@@ -1,0 +1,33 @@
+; Engine configuration file.
+; Aether Island — un clone de Clash of Clans sur une île volante.
+;
+; Généré comme base de projet. Ouvrir avec Godot 4.7.
+
+config_version=5
+
+[application]
+
+config/name="Aether Island"
+config/description="Réplique de Clash of Clans : des villages sur une île volante et volcanique."
+run/main_scene="res://scenes/Main.tscn"
+config/features=PackedStringArray("4.7", "GL Compatibility")
+config/icon="res://icon.svg"
+
+[autoload]
+
+GameData="*res://scripts/autoload/GameData.gd"
+AuthManager="*res://scripts/autoload/AuthManager.gd"
+SaveManager="*res://scripts/autoload/SaveManager.gd"
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+environment/defaults/default_clear_color=Color(0.086, 0.098, 0.153, 1)

@@ -1,0 +1,320 @@
+class_name VillageScreen
+extends Control
+## Écran principal du village : barre de ressources (économie), plateau de
+## jeu (VillageGrid) et panneau de construction (défenses + économie).
+##
+## Gère la boucle de production, la sauvegarde automatique et la déconnexion.
+
+signal logout_requested
+
+const AUTOSAVE_INTERVAL := 5.0
+
+var village: Village
+var _grid: VillageGrid
+var _autosave_timer := 0.0
+
+# Barre du haut.
+var _gold_label: Label
+var _elixir_label: Label
+var _prod_label: Label
+var _dps_label: Label
+var _feedback: Label
+var _feedback_timer := 0.0
+
+# Panneau de construction.
+var _build_buttons: Dictionary = {}
+var _cancel_btn: Button
+
+
+func _ready() -> void:
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	village = SaveManager.load_village()
+	_build_ui()
+	_grid.set_village(village)
+	_refresh_topbar()
+	_refresh_build_panel()
+
+
+func _process(delta: float) -> void:
+	if village == null:
+		return
+	village.tick(delta)
+	_refresh_topbar()
+
+	if _feedback_timer > 0.0:
+		_feedback_timer -= delta
+		if _feedback_timer <= 0.0:
+			_feedback.text = ""
+
+	_autosave_timer += delta
+	if _autosave_timer >= AUTOSAVE_INTERVAL:
+		_autosave_timer = 0.0
+		SaveManager.save_village(village)
+
+
+func _exit_tree() -> void:
+	if village != null:
+		SaveManager.save_village(village)
+
+
+# --- Construction de l'IHM ----------------------------------------------
+
+func _build_ui() -> void:
+	var bg := ColorRect.new()
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.color = Color("10141f")
+	add_child(bg)
+
+	var root := VBoxContainer.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_theme_constant_override("separation", 0)
+	add_child(root)
+
+	root.add_child(_build_topbar())
+
+	var body := HBoxContainer.new()
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", 0)
+	root.add_child(body)
+
+	# Zone de jeu centrée + défilable.
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_child(scroll)
+
+	var center := CenterContainer.new()
+	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.add_child(center)
+
+	var frame := MarginContainer.new()
+	for side in ["left", "right", "top", "bottom"]:
+		frame.add_theme_constant_override("margin_" + side, 24)
+	center.add_child(frame)
+
+	_grid = VillageGrid.new()
+	_grid.village_changed.connect(_on_village_changed)
+	_grid.action_feedback.connect(_show_feedback)
+	_grid.building_selected.connect(_on_building_selected)
+	frame.add_child(_grid)
+
+	body.add_child(_build_side_panel())
+
+
+func _build_topbar() -> Control:
+	var panel := PanelContainer.new()
+	var margin := MarginContainer.new()
+	for side in ["left", "right"]:
+		margin.add_theme_constant_override("margin_" + side, 18)
+	for side in ["top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 10)
+	panel.add_child(margin)
+
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 22)
+	margin.add_child(row)
+
+	_gold_label = _stat_label(GameData.RESOURCE_COLORS["gold"])
+	_elixir_label = _stat_label(GameData.RESOURCE_COLORS["elixir"])
+	row.add_child(_gold_label)
+	row.add_child(_elixir_label)
+
+	_prod_label = _stat_label(Color("9aa4bf"))
+	row.add_child(_prod_label)
+	_dps_label = _stat_label(Color("ef8f6f"))
+	row.add_child(_dps_label)
+
+	_feedback = Label.new()
+	_feedback.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_feedback.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	row.add_child(_feedback)
+
+	var user := Label.new()
+	user.text = "👤 " + AuthManager.current_display
+	user.add_theme_color_override("font_color", Color("c7d0e6"))
+	row.add_child(user)
+
+	var logout := Button.new()
+	logout.text = "Déconnexion"
+	logout.pressed.connect(_on_logout_pressed)
+	row.add_child(logout)
+
+	return panel
+
+
+func _stat_label(color: Color) -> Label:
+	var l := Label.new()
+	l.add_theme_font_size_override("font_size", 16)
+	l.add_theme_color_override("font_color", color)
+	return l
+
+
+func _build_side_panel() -> Control:
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(260, 0)
+
+	var margin := MarginContainer.new()
+	for side in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 14)
+	panel.add_child(margin)
+
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	margin.add_child(scroll)
+
+	var box := VBoxContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_theme_constant_override("separation", 8)
+	scroll.add_child(box)
+
+	var title := Label.new()
+	title.text = "CONSTRUCTION"
+	title.add_theme_font_size_override("font_size", 16)
+	title.add_theme_color_override("font_color", Color("f2c14e"))
+	box.add_child(title)
+
+	var hint := Label.new()
+	hint.text = "Cliquez un bâtiment, puis une case. Clic droit pour annuler."
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.add_theme_color_override("font_color", Color("7d879e"))
+	hint.add_theme_font_size_override("font_size", 12)
+	box.add_child(hint)
+
+	_add_section(box, "Économie", ["gold_mine", "elixir_collector", "gold_storage", "elixir_storage"])
+	_add_section(box, "Défenses", ["cannon", "archer_tower", "wall"])
+
+	box.add_child(_thin_separator())
+
+	var collect_all := Button.new()
+	collect_all.text = "Tout récolter"
+	collect_all.custom_minimum_size = Vector2(0, 38)
+	collect_all.pressed.connect(_on_collect_all)
+	box.add_child(collect_all)
+
+	_cancel_btn = Button.new()
+	_cancel_btn.text = "Arrêter la construction"
+	_cancel_btn.pressed.connect(_on_cancel_pressed)
+	box.add_child(_cancel_btn)
+
+	return panel
+
+
+func _add_section(parent: VBoxContainer, heading: String, ids: Array) -> void:
+	parent.add_child(_thin_separator())
+	var head := Label.new()
+	head.text = heading
+	head.add_theme_color_override("font_color", Color("9aa4bf"))
+	parent.add_child(head)
+	for id in ids:
+		var btn := _make_build_button(id)
+		_build_buttons[id] = btn
+		parent.add_child(btn)
+
+
+func _make_build_button(id: String) -> Button:
+	var btn := Button.new()
+	btn.custom_minimum_size = Vector2(0, 46)
+	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	btn.toggle_mode = true
+	btn.pressed.connect(_on_build_pressed.bind(id))
+	return btn
+
+
+func _thin_separator() -> Control:
+	var sep := HSeparator.new()
+	return sep
+
+
+# --- Interactions --------------------------------------------------------
+
+func _on_logout_pressed() -> void:
+	SaveManager.save_village(village)
+	logout_requested.emit()
+
+
+func _on_cancel_pressed() -> void:
+	_grid.set_build_mode("")
+	_refresh_build_panel()
+
+
+func _on_build_pressed(id: String) -> void:
+	if _grid.selected_build_id == id:
+		_grid.set_build_mode("")
+	else:
+		_grid.set_build_mode(id)
+	_refresh_build_panel()
+
+
+func _on_collect_all() -> void:
+	var got := village.collect_all()
+	if got.is_empty():
+		_show_feedback("Rien à récolter pour l'instant.", false)
+	else:
+		var parts := []
+		for res in got:
+			parts.append("+%d %s" % [int(round(got[res])), GameData.RESOURCE_LABELS[res]])
+		_show_feedback("Récolté : " + ", ".join(parts), true)
+		_on_village_changed()
+
+
+func _on_building_selected(index: int) -> void:
+	var b: Dictionary = village.buildings[index]
+	var def := GameData.get_def(b.get("id", ""))
+	_show_feedback("%s — %d PV" % [def.get("name", "?"), int(def.get("hp", 0))], true)
+
+
+func _on_village_changed() -> void:
+	_refresh_topbar()
+	_refresh_build_panel()
+	SaveManager.save_village(village)
+
+
+func _show_feedback(text: String, ok: bool) -> void:
+	_feedback.text = text
+	_feedback.add_theme_color_override(
+		"font_color", Color("6ee7a0") if ok else Color("ef6f6f"))
+	_feedback_timer = 3.0
+
+
+# --- Rafraîchissement ----------------------------------------------------
+
+func _refresh_topbar() -> void:
+	if village == null:
+		return
+	_gold_label.text = "%s  %d / %d" % [
+		GameData.RESOURCE_LABELS["gold"],
+		int(village.stock("gold")), int(village.capacity("gold"))]
+	_elixir_label.text = "%s  %d / %d" % [
+		GameData.RESOURCE_LABELS["elixir"],
+		int(village.stock("elixir")), int(village.capacity("elixir"))]
+	_prod_label.text = "Prod : +%d Or/min · +%d Éx/min" % [
+		int(village.production_per_min("gold")),
+		int(village.production_per_min("elixir"))]
+	_dps_label.text = "Défense : %d DPS" % int(village.total_dps())
+
+
+func _refresh_build_panel() -> void:
+	if village == null:
+		return
+	for id in _build_buttons:
+		var btn: Button = _build_buttons[id]
+		var def := GameData.get_def(id)
+		var placed := village.count_of(id)
+		var maxc := int(def.get("max_count", 0))
+		var cost_txt := _cost_text(def.get("cost", {}))
+		btn.text = "%s  (%d/%d)\n%s" % [def.get("name", id), placed, maxc, cost_txt]
+		var affordable := village.can_afford(def.get("cost", {}))
+		var full := placed >= maxc
+		btn.disabled = full or not affordable
+		btn.button_pressed = (_grid.selected_build_id == id)
+	_cancel_btn.disabled = (_grid.selected_build_id == "")
+
+
+func _cost_text(cost: Dictionary) -> String:
+	if cost.is_empty():
+		return "Gratuit"
+	var parts := []
+	for res in cost:
+		parts.append("%d %s" % [int(cost[res]), GameData.RESOURCE_LABELS[res]])
+	return "Coût : " + ", ".join(parts)

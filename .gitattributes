@@ -1,0 +1,18 @@
+# Normalise les fins de ligne pour les fichiers texte de Godot.
+* text=auto eol=lf
+
+*.gd    text
+*.tscn  text
+*.tres  text
+*.godot text
+*.import text
+*.cfg   text
+*.svg   text
+
+# Fichiers binaires courants.
+*.png binary
+*.jpg binary
+*.webp binary
+*.ogg binary
+*.wav binary
+*.ttf binary
