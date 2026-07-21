@@ -9,6 +9,12 @@ signal logout_requested
 
 const AUTOSAVE_INTERVAL := 5.0
 
+const CATEGORY_LABELS := {
+	"resource": "Ressources",
+	"storage": "Stockage",
+	"defense": "Défenses",
+}
+
 var village: Village
 var _grid: VillageGrid
 var _autosave_timer := 0.0
@@ -23,9 +29,15 @@ var _feedback: Label
 var _feedback_timer := 0.0
 
 # Panneau de construction.
+var _catalog_box: VBoxContainer
 var _build_buttons: Dictionary = {}
 var _cancel_btn: Button
 var _buy_worker_btn: Button
+
+# Bâtiment sélectionné / amélioration.
+var _selected_index: int = -1
+var _selected_label: Label
+var _upgrade_btn: Button
 
 
 func _ready() -> void:
@@ -135,6 +147,12 @@ func _build_topbar() -> Control:
 	_feedback.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	row.add_child(_feedback)
 
+	if AuthManager.is_admin():
+		var admin_btn := Button.new()
+		admin_btn.text = "🛠 Admin"
+		admin_btn.pressed.connect(_on_open_admin)
+		row.add_child(admin_btn)
+
 	var user := Label.new()
 	user.text = "👤 " + AuthManager.current_display
 	user.add_theme_color_override("font_color", Color("c7d0e6"))
@@ -186,8 +204,9 @@ func _build_side_panel() -> Control:
 	hint.add_theme_font_size_override("font_size", 12)
 	box.add_child(hint)
 
-	_add_section(box, "Économie", ["gold_mine", "elixir_collector", "gold_storage", "elixir_storage"])
-	_add_section(box, "Défenses", ["cannon", "archer_tower", "wall"])
+	_catalog_box = VBoxContainer.new()
+	_catalog_box.add_theme_constant_override("separation", 8)
+	box.add_child(_catalog_box)
 
 	box.add_child(_thin_separator())
 	var workers_head := Label.new()
@@ -202,6 +221,27 @@ func _build_side_panel() -> Control:
 	box.add_child(_buy_worker_btn)
 
 	box.add_child(_thin_separator())
+	var sel_head := Label.new()
+	sel_head.text = "Bâtiment sélectionné"
+	sel_head.add_theme_color_override("font_color", Color("9aa4bf"))
+	box.add_child(sel_head)
+
+	_selected_label = Label.new()
+	_selected_label.text = "Aucun bâtiment sélectionné."
+	_selected_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_selected_label.add_theme_font_size_override("font_size", 12)
+	_selected_label.add_theme_color_override("font_color", Color("c7d0e6"))
+	box.add_child(_selected_label)
+
+	_upgrade_btn = Button.new()
+	_upgrade_btn.text = "Améliorer"
+	_upgrade_btn.custom_minimum_size = Vector2(0, 44)
+	_upgrade_btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_upgrade_btn.disabled = true
+	_upgrade_btn.pressed.connect(_on_upgrade_pressed)
+	box.add_child(_upgrade_btn)
+
+	box.add_child(_thin_separator())
 
 	var collect_all := Button.new()
 	collect_all.text = "Tout récolter"
@@ -214,7 +254,26 @@ func _build_side_panel() -> Control:
 	_cancel_btn.pressed.connect(_on_cancel_pressed)
 	box.add_child(_cancel_btn)
 
+	_rebuild_catalog_sections()
 	return panel
+
+
+## Reconstruit les sections de construction à partir du catalogue courant
+## (bâtiments officiels + créés par l'admin). À appeler après toute
+## modification du catalogue.
+func _rebuild_catalog_sections() -> void:
+	for child in _catalog_box.get_children():
+		_catalog_box.remove_child(child)
+		child.free()
+	_build_buttons.clear()
+	var groups := GameData.buildable_by_category()
+	for cat in GameData.EDITABLE_CATEGORIES:
+		var ids: Array = groups.get(cat, [])
+		if ids.is_empty():
+			continue
+		_add_section(_catalog_box, CATEGORY_LABELS.get(cat, cat), ids)
+	if village != null:
+		_refresh_build_panel()
 
 
 func _add_section(parent: VBoxContainer, heading: String, ids: Array) -> void:
@@ -255,6 +314,29 @@ func _on_cancel_pressed() -> void:
 	_refresh_build_panel()
 
 
+func _on_open_admin() -> void:
+	var panel := AdminPanel.new()
+	panel.closed.connect(_on_admin_closed.bind(panel))
+	add_child(panel)
+
+
+func _on_admin_closed(panel: AdminPanel) -> void:
+	panel.queue_free()
+	_rebuild_catalog_sections()
+	_grid.invalidate_texture_cache()
+
+
+func _on_upgrade_pressed() -> void:
+	if _selected_index < 0:
+		return
+	var res := village.start_upgrade(_selected_index)
+	if res.get("ok", false):
+		_show_feedback("Amélioration lancée !", true)
+		_on_village_changed()
+	else:
+		_show_feedback(String(res.get("error", "Impossible.")), false)
+
+
 func _on_buy_worker() -> void:
 	var res := village.buy_worker()
 	if res.get("ok", false):
@@ -285,13 +367,22 @@ func _on_collect_all() -> void:
 
 
 func _on_building_selected(index: int) -> void:
+	_selected_index = index
 	var b: Dictionary = village.buildings[index]
-	var def := GameData.get_def(b.get("id", ""))
+	var id := String(b.get("id", ""))
+	var def := GameData.get_def(id)
+	var level := int(b.get("level", 1))
 	var time_left := float(b.get("time_left", 0.0))
+	var upgrade_left := float(b.get("upgrade_time_left", 0.0))
 	if time_left > 0.0:
 		_show_feedback("%s — en construction (%ds restantes)" % [def.get("name", "?"), ceili(time_left)], true)
+	elif upgrade_left > 0.0:
+		_show_feedback("%s (niv. %d) — amélioration en cours (%ds restantes)" %
+			[def.get("name", "?"), level, ceili(upgrade_left)], true)
 	else:
-		_show_feedback("%s — %d PV" % [def.get("name", "?"), int(def.get("hp", 0))], true)
+		var stats := GameData.stats_at(id, level)
+		_show_feedback("%s (niv. %d) — %d PV" % [def.get("name", "?"), level, int(stats.get("hp", 0))], true)
+	_refresh_selected_panel()
 
 
 func _on_village_changed() -> void:
@@ -344,6 +435,37 @@ func _refresh_build_panel() -> void:
 		btn.button_pressed = (_grid.selected_build_id == id)
 	_cancel_btn.disabled = (_grid.selected_build_id == "")
 	_refresh_workers_panel()
+	_refresh_selected_panel()
+
+
+func _refresh_selected_panel() -> void:
+	if _selected_index < 0 or _selected_index >= village.buildings.size():
+		_selected_label.text = "Aucun bâtiment sélectionné."
+		_upgrade_btn.text = "Améliorer"
+		_upgrade_btn.disabled = true
+		return
+	var b: Dictionary = village.buildings[_selected_index]
+	var id := String(b.get("id", ""))
+	var def := GameData.get_def(id)
+	var level := int(b.get("level", 1))
+	var bname := String(def.get("name", id))
+	_selected_label.text = "%s — niveau %d" % [bname, level]
+
+	if level >= GameData.max_level(id):
+		_upgrade_btn.text = "Niveau maximum atteint"
+		_upgrade_btn.disabled = true
+		return
+
+	var next_stats := GameData.stats_at(id, level + 1)
+	var cost_txt := _cost_text(next_stats.get("cost", {}))
+	var time_txt := "%ds" % ceili(float(next_stats.get("build_time", 0.0)))
+	var check := village.can_upgrade(_selected_index)
+	if check.get("ok", false):
+		_upgrade_btn.text = "Améliorer -> niv. %d (%s, %s)" % [level + 1, cost_txt, time_txt]
+		_upgrade_btn.disabled = false
+	else:
+		_upgrade_btn.text = "Niv. %d : %s" % [level + 1, String(check.get("error", ""))]
+		_upgrade_btn.disabled = true
 
 
 func _refresh_workers_panel() -> void:

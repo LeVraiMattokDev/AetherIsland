@@ -9,12 +9,18 @@ extends Node
 const ACCOUNTS_PATH := "user://accounts.json"
 const SALT := "aether-island::"
 
+## Ce joueur est administrateur par défaut, quelle que soit la date de
+## création de son compte (y compris les comptes créés avant cette règle).
+const ADMIN_USERNAME := "matt0k"
+
 signal auth_changed(username: String)
 
 ## Clé (nom d'utilisateur en minuscules) de l'utilisateur connecté, ou "".
 var current_user: String = ""
 ## Nom d'affichage tel que saisi à l'inscription.
 var current_display: String = ""
+## Rôle du joueur connecté : "admin" ou "player".
+var current_role: String = ""
 
 
 func is_logged_in() -> bool:
@@ -35,6 +41,7 @@ func register(username: String, password: String) -> Dictionary:
 		"display": username,
 		"hash": _hash(key, password),
 		"created": Time.get_unix_time_from_system(),
+		"role": "admin" if key == ADMIN_USERNAME else "player",
 	}
 	_save_accounts(accounts)
 	return {"ok": true}
@@ -50,6 +57,9 @@ func login(username: String, password: String) -> Dictionary:
 		return _err("Mot de passe incorrect.")
 	current_user = key
 	current_display = String(accounts[key].get("display", username))
+	# Règle fixe : le pseudo "matt0k" est toujours admin, même sur un compte
+	# créé avant l'introduction du panneau d'administration.
+	current_role = "admin" if key == ADMIN_USERNAME else String(accounts[key].get("role", "player"))
 	auth_changed.emit(current_user)
 	return {"ok": true}
 
@@ -57,7 +67,12 @@ func login(username: String, password: String) -> Dictionary:
 func logout() -> void:
 	current_user = ""
 	current_display = ""
+	current_role = ""
 	auth_changed.emit("")
+
+
+func is_admin() -> bool:
+	return current_role == "admin"
 
 
 # --- Interne -------------------------------------------------------------

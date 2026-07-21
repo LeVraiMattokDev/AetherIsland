@@ -5,10 +5,13 @@ extends RefCounted
 ## la sauvegarde.
 ##
 ## Un bâtiment est un Dictionary :
-##   { id, x, y, buf_gold, buf_elixir, time_left }
-## `time_left` est le temps de chantier restant en secondes ; à 0 le
-## bâtiment est terminé et pleinement fonctionnel (production, capacité,
-## défense). Pendant le chantier, un ouvrier est occupé.
+##   { id, x, y, level, buf_gold, buf_elixir, time_left, upgrade_time_left }
+## `time_left` est le temps de chantier initial restant en secondes ; tant
+## qu'il est positif le bâtiment n'est pas encore fonctionnel. Une fois
+## construit, `upgrade_time_left` peut être positif pendant une
+## amélioration : le bâtiment reste alors pleinement fonctionnel à son
+## niveau actuel jusqu'à la fin du chantier. Les deux états occupent un
+## ouvrier.
 
 const START_GOLD := 500.0
 const START_ELIXIR := 500.0
@@ -37,10 +40,10 @@ func stock(res: String) -> float:
 func capacity(res: String) -> float:
 	var total := 0.0
 	for b in buildings:
-		if _pending(b):
+		if _is_building(b):
 			continue
-		var def := GameData.get_def(b.get("id", ""))
-		total += float(def.get("storage", {}).get(res, 0))
+		var stats := GameData.stats_at(b.get("id", ""), int(b.get("level", 1)))
+		total += float(stats.get("storage", {}).get(res, 0))
 	return total
 
 
@@ -64,19 +67,29 @@ func _spend(cost: Dictionary) -> void:
 		_set_stock(res, stock(res) - float(cost[res]))
 
 
-## Fait progresser les chantiers en cours et la production des collecteurs
-## déjà terminés.
+## Fait progresser les chantiers/améliorations en cours et la production
+## des bâtiments déjà fonctionnels (au niveau atteint).
 func tick(delta: float) -> void:
 	for b in buildings:
 		var time_left := float(b.get("time_left", 0.0))
 		if time_left > 0.0:
 			b["time_left"] = maxf(0.0, time_left - delta)
 			continue
-		var def := GameData.get_def(b.get("id", ""))
-		var produces: Dictionary = def.get("produces", {})
+
+		var upgrade_left := float(b.get("upgrade_time_left", 0.0))
+		if upgrade_left > 0.0:
+			upgrade_left = maxf(0.0, upgrade_left - delta)
+			b["upgrade_time_left"] = upgrade_left
+			if upgrade_left <= 0.0:
+				b["level"] = int(b.get("level", 1)) + 1
+			# Pas de `continue` : le bâtiment reste fonctionnel à son niveau
+			# courant pendant toute la durée de l'amélioration.
+
+		var stats := GameData.stats_at(b.get("id", ""), int(b.get("level", 1)))
+		var produces: Dictionary = stats.get("produces", {})
 		if produces.is_empty():
 			continue
-		var cap := float(def.get("buffer_capacity", 0.0))
+		var cap := float(stats.get("buffer_capacity", 0.0))
 		for res in produces:
 			var key := "buf_" + String(res)
 			var cur := float(b.get(key, 0.0))
@@ -179,27 +192,48 @@ func _add_building(id: String, x: int, y: int, time_left: float = 0.0) -> void:
 		"id": id,
 		"x": x,
 		"y": y,
+		"level": 1,
 		"buf_gold": 0.0,
 		"buf_elixir": 0.0,
 		"time_left": time_left,
+		"upgrade_time_left": 0.0,
 	})
 
 
-func _pending(b: Dictionary) -> bool:
+func _is_building(b: Dictionary) -> bool:
 	return float(b.get("time_left", 0.0)) > 0.0
 
 
-## Le bâtiment à cet index est-il encore en chantier ?
+func _is_upgrading(b: Dictionary) -> bool:
+	return float(b.get("upgrade_time_left", 0.0)) > 0.0
+
+
+## Le bâtiment à cet index est-il encore en chantier initial (pas encore
+## fonctionnel du tout) ?
 func is_under_construction(index: int) -> bool:
 	if index < 0 or index >= buildings.size():
 		return false
-	return _pending(buildings[index])
+	return _is_building(buildings[index])
+
+
+## Le bâtiment à cet index est-il en cours d'amélioration (fonctionnel à
+## son niveau actuel, prochain niveau en chantier) ?
+func is_upgrading(index: int) -> bool:
+	if index < 0 or index >= buildings.size():
+		return false
+	return _is_upgrading(buildings[index])
+
+
+func building_level(index: int) -> int:
+	if index < 0 or index >= buildings.size():
+		return 1
+	return int(buildings[index].get("level", 1))
 
 
 func workers_busy() -> int:
 	var busy := 0
 	for b in buildings:
-		if _pending(b):
+		if _is_building(b) or _is_upgrading(b):
 			busy += 1
 	return busy
 
@@ -221,23 +255,63 @@ func buy_worker() -> Dictionary:
 	return {"ok": true}
 
 
+# --- Amélioration des bâtiments -------------------------------------------
+
+## Peut-on lancer l'amélioration de ce bâtiment vers le niveau suivant ?
+func can_upgrade(index: int) -> Dictionary:
+	if index < 0 or index >= buildings.size():
+		return {"ok": false, "error": "Bâtiment introuvable."}
+	var b: Dictionary = buildings[index]
+	if _is_building(b):
+		return {"ok": false, "error": "Le chantier initial n'est pas terminé."}
+	if _is_upgrading(b):
+		return {"ok": false, "error": "Amélioration déjà en cours."}
+	var id := String(b.get("id", ""))
+	var level := int(b.get("level", 1))
+	if level >= GameData.max_level(id):
+		return {"ok": false, "error": "Niveau maximum atteint."}
+	var next_stats := GameData.stats_at(id, level + 1)
+	if not can_afford(next_stats.get("cost", {})):
+		return {"ok": false, "error": "Ressources insuffisantes."}
+	if float(next_stats.get("build_time", 0.0)) > 0.0 and workers_free() <= 0:
+		return {"ok": false, "error": "Aucun ouvrier disponible."}
+	return {"ok": true}
+
+
+## Lance l'amélioration (débite le coût, occupe un ouvrier le temps du
+## chantier). Suppose can_upgrade() déjà validé.
+func start_upgrade(index: int) -> Dictionary:
+	var check := can_upgrade(index)
+	if not check.get("ok", false):
+		return check
+	var b: Dictionary = buildings[index]
+	var id := String(b.get("id", ""))
+	var level := int(b.get("level", 1))
+	var next_stats := GameData.stats_at(id, level + 1)
+	_spend(next_stats.get("cost", {}))
+	b["upgrade_time_left"] = float(next_stats.get("build_time", 0.0))
+	return {"ok": true}
+
+
 # --- Statistiques (résumé de défense / économie) ------------------------
 
 func total_dps() -> float:
 	var dps := 0.0
 	for b in buildings:
-		if _pending(b):
+		if _is_building(b):
 			continue
-		dps += float(GameData.get_def(b.get("id", "")).get("dps", 0.0))
+		var stats := GameData.stats_at(b.get("id", ""), int(b.get("level", 1)))
+		dps += float(stats.get("dps", 0.0))
 	return dps
 
 
 func production_per_min(res: String) -> float:
 	var per_sec := 0.0
 	for b in buildings:
-		if _pending(b):
+		if _is_building(b):
 			continue
-		var produces: Dictionary = GameData.get_def(b.get("id", "")).get("produces", {})
+		var stats := GameData.stats_at(b.get("id", ""), int(b.get("level", 1)))
+		var produces: Dictionary = stats.get("produces", {})
 		per_sec += float(produces.get(res, 0.0))
 	return per_sec * 60.0
 
@@ -268,9 +342,11 @@ static func from_dict(data: Dictionary) -> Village:
 			"id": String(b.get("id", "")),
 			"x": int(b.get("x", 0)),
 			"y": int(b.get("y", 0)),
+			"level": maxi(1, int(b.get("level", 1))),
 			"buf_gold": float(b.get("buf_gold", 0.0)),
 			"buf_elixir": float(b.get("buf_elixir", 0.0)),
 			"time_left": float(b.get("time_left", 0.0)),
+			"upgrade_time_left": float(b.get("upgrade_time_left", 0.0)),
 		})
 	# Sécurité : un village doit toujours avoir un HDV.
 	if v.count_of("town_hall") == 0:
