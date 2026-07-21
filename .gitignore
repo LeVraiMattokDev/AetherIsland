@@ -1,19 +1,18 @@
-# Godot 4+ specific ignores
-.godot/
-.import/
-export.cfg
-export_presets.cfg
+# Dépendances
+node_modules/
 
-# Imported translations (automatically generated from CSV files)
-*.translation
+# Builds
+dist/
+*.tsbuildinfo
 
-# Mono-specific ignores
-.mono/
-data_*/
-mono_crash.*.json
+# Données runtime du serveur (base SQLite, assets uploadés par l'admin)
+server/data/
 
-# System / éditeurs
+# Environnement
+.env
+.env.local
+
+# Système / éditeurs
 .DS_Store
 Thumbs.db
-*.tmp
-*~
+*.log

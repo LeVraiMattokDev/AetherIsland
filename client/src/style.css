@@ -1,0 +1,392 @@
+:root {
+  color-scheme: dark;
+  --bg: #10141f;
+  --panel: #171d2e;
+  --panel-2: #1c2438;
+  --border: #2a3350;
+  --text: #e6ebf5;
+  --text-dim: #9aa4bf;
+  --text-faint: #7d879e;
+  --gold: #f2c14e;
+  --elixir: #c471ed;
+  --ok: #6ee7a0;
+  --err: #ef6f6f;
+  --accent: #8fd1ff;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+button {
+  font-family: inherit;
+  background: var(--panel-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 14px;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+button:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+button.primary {
+  background: var(--gold);
+  color: #1a1406;
+  border: none;
+  font-weight: 600;
+}
+
+button.toggled {
+  outline: 2px solid var(--ok);
+}
+
+input {
+  font-family: inherit;
+  background: var(--panel-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 9px 10px;
+  font-size: 14px;
+}
+
+/* --- Auth screen --- */
+.auth-screen {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #15192b;
+}
+
+.auth-box {
+  width: 360px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.auth-brand {
+  text-align: center;
+  font-size: 26px;
+  font-weight: 700;
+  color: var(--gold);
+}
+
+.auth-sub {
+  text-align: center;
+  color: var(--text-dim);
+  font-size: 13px;
+  margin-bottom: 8px;
+}
+
+.auth-message {
+  min-height: 18px;
+  font-size: 13px;
+  text-align: center;
+}
+
+.auth-message.ok {
+  color: var(--ok);
+}
+
+.auth-message.err {
+  color: var(--err);
+}
+
+.auth-switch {
+  background: none;
+  border: none;
+  text-decoration: underline;
+  color: var(--text-dim);
+}
+
+/* --- Village screen --- */
+.village-screen {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 10px 18px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.stat {
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.stat.gold {
+  color: var(--gold);
+}
+.stat.elixir {
+  color: var(--elixir);
+}
+.stat.prod {
+  color: var(--text-dim);
+}
+.stat.dps {
+  color: #ef8f6f;
+}
+.stat.workers {
+  color: var(--accent);
+}
+
+.feedback {
+  flex: 1;
+  text-align: center;
+  font-size: 13px;
+  min-height: 16px;
+}
+.feedback.ok {
+  color: var(--ok);
+}
+.feedback.err {
+  color: var(--err);
+}
+
+.user-label {
+  color: #c7d0e6;
+  font-size: 13px;
+}
+
+.body {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
+.game-area {
+  flex: 1;
+  overflow: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.side-panel {
+  width: 300px;
+  flex-shrink: 0;
+  background: var(--panel);
+  border-left: 1px solid var(--border);
+  overflow-y: auto;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.side-panel h2 {
+  font-size: 15px;
+  color: var(--gold);
+  margin: 0;
+}
+
+.side-panel h3 {
+  font-size: 12px;
+  color: var(--text-dim);
+  margin: 6px 0 0;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.hint {
+  color: var(--text-faint);
+  font-size: 12px;
+}
+
+hr {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 6px 0;
+  width: 100%;
+}
+
+.build-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  text-align: left;
+  min-height: 46px;
+  width: 100%;
+}
+
+.build-btn .cost {
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.selected-info {
+  font-size: 12px;
+  color: #c7d0e6;
+}
+
+/* --- Admin panel --- */
+.admin-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.65);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 50;
+}
+
+.admin-box {
+  width: min(960px, 92vw);
+  height: min(680px, 90vh);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.admin-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.admin-header h2 {
+  flex: 1;
+  margin: 0;
+  color: var(--gold);
+  font-size: 17px;
+}
+
+.admin-body {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
+.admin-list {
+  width: 220px;
+  flex-shrink: 0;
+  border-right: 1px solid var(--border);
+  overflow-y: auto;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.admin-list button {
+  text-align: left;
+}
+
+.admin-form {
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.field label {
+  font-size: 11px;
+  color: var(--text-faint);
+}
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: 1fr 100px;
+  gap: 6px 10px;
+  align-items: center;
+}
+
+.stat-grid label {
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.stat-grid input {
+  width: 100%;
+}
+
+.level-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  padding: 6px 8px;
+  background: var(--panel-2);
+  border-radius: 6px;
+}
+
+.level-row .grow {
+  flex: 1;
+}
+
+.asset-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.asset-preview {
+  width: 48px;
+  height: 48px;
+  border-radius: 6px;
+  background: var(--panel-2);
+  background-size: cover;
+  background-position: center;
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.form-message {
+  font-size: 12px;
+  min-height: 16px;
+  color: var(--ok);
+}
+
+.form-message.err {
+  color: var(--err);
+}
