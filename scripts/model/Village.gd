@@ -67,7 +67,7 @@ func tick(delta: float) -> void:
 			continue
 		var cap := float(def.get("buffer_capacity", 0.0))
 		for res in produces:
-			var key := "buf_" + res
+			var key := "buf_" + String(res)
 			var cur := float(b.get(key, 0.0))
 			b[key] = minf(cur + float(produces[res]) * delta, cap)
 
@@ -88,7 +88,7 @@ func collect(index: int) -> Dictionary:
 		return got
 	var b: Dictionary = buildings[index]
 	for res in GameData.RESOURCES:
-		var key := "buf_" + res
+		var key := "buf_" + String(res)
 		var amount := float(b.get(key, 0.0))
 		if amount <= 0.0:
 			continue

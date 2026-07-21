@@ -152,7 +152,7 @@ func _draw_building(b: Dictionary) -> void:
 		var bar_bg := Rect2(pos.x + pad, pos.y + cs - pad - 6, cs - pad * 2, 5)
 		draw_rect(bar_bg, Color(0, 0, 0, 0.45))
 		if frac > 0.0:
-			var res_key := "gold" if def.get("produces", {}).has("gold") else "elixir"
+			var res_key: String = "gold" if def.get("produces", {}).has("gold") else "elixir"
 			draw_rect(Rect2(bar_bg.position, Vector2(bar_bg.size.x * frac, bar_bg.size.y)),
 				GameData.RESOURCE_COLORS[res_key])
 		# Pastille "prêt à récolter".
@@ -164,7 +164,7 @@ func _draw_hover() -> void:
 	var cs := GameData.CELL_SIZE
 	var rect := Rect2(_hover_cell.x * cs, _hover_cell.y * cs, cs, cs)
 	if selected_build_id != "":
-		var ok := village.can_place(selected_build_id, _hover_cell.x, _hover_cell.y).get("ok", false)
+		var ok: bool = village.can_place(selected_build_id, _hover_cell.x, _hover_cell.y).get("ok", false)
 		var col: Color = Color("6ee7a0") if ok else Color("ef6f6f")
 		draw_rect(rect, Color(col.r, col.g, col.b, 0.25))
 		draw_rect(rect, col, false, 2.0)
