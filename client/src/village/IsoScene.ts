@@ -74,6 +74,7 @@ export class IsoScene extends Phaser.Scene {
 
     // Fond de décor (ciel, île volante, nuages)
     this.load.image("background", "/assets/textures/background.png");
+    this.load.image("overlay", "/assets/textures/overlay.png");
     this.load.start();
 
     // Placer le fond une fois chargé
@@ -81,6 +82,12 @@ export class IsoScene extends Phaser.Scene {
       if (this.textures.exists("background")) {
         this.add.image(BOARD_WIDTH / 2, BOARD_HEIGHT / 2, "background")
           .setDepth(-10)
+          .setDisplaySize(BOARD_WIDTH, BOARD_HEIGHT);
+      }
+      // Overlay de transition forêt → herbe (par-dessus les tuiles, sous les bâtiments)
+      if (this.textures.exists("overlay")) {
+        this.add.image(BOARD_WIDTH / 2, BOARD_HEIGHT / 2, "overlay")
+          .setDepth(5)
           .setDisplaySize(BOARD_WIDTH, BOARD_HEIGHT);
       }
     });
@@ -180,22 +187,7 @@ export class IsoScene extends Phaser.Scene {
 
   /** Crée les images de tuiles une fois pour toutes (appelé après chargement) */
   private createTileImages(): void {
-    if (this.tileImages.length > 0) return;
-
-    for (let y = 0; y < GRID_ROWS; y++) {
-      const row: Phaser.GameObjects.Image[] = [];
-      for (let x = 0; x < GRID_COLS; x++) {
-        const fromCenter = iso(x + 0.5, y + 0.5);
-        const tileIdx = (x + y) % 2;
-        const key = `tile:${tileIdx}`;
-        if (!this.textures.exists(key)) continue;
-        const img = this.add.image(fromCenter.x, fromCenter.y, key)
-          .setDepth(0)
-          .setDisplaySize(TILE_W, TILE_H);
-        row.push(img);
-      }
-      this.tileImages.push(row);
-    }
+    // Plus de textures case par case — le sol est dessiné par Graphics
   }
 
   /** Place des éléments de décor (arbres, rochers, buissons) sur l'île */
@@ -260,11 +252,13 @@ export class IsoScene extends Phaser.Scene {
   private redraw(): void {
     this.gfx.clear();
 
-    // Ligne subtile de grille par-dessus les textures
+    // Remplissage coloré des tuiles
     for (let y = 0; y < GRID_ROWS; y++) {
       for (let x = 0; x < GRID_COLS; x++) {
         const poly = tilePolygon(x, y);
-        this.gfx.lineStyle(1, 0xffffff, 0.025);
+        this.gfx.fillStyle((x + y) % 2 === 0 ? 0x3a7d2c : 0x4a8f3a, 1);
+        this.gfx.fillPoints(poly, true);
+        this.gfx.lineStyle(1, 0xffffff, 0.02);
         this.gfx.strokePoints([...poly, poly[0]], false);
       }
     }
