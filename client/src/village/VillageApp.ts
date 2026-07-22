@@ -222,6 +222,27 @@ export function mountVillageApp(root: HTMLElement, me: MeInfo, onLogout: () => v
     refreshBuildPanel();
   });
 
+  // Floating build button (FAB) — CoC style
+  const fab = document.createElement("button");
+  fab.className = "build-fab";
+  fab.textContent = "🔨";
+  fab.addEventListener("click", () => {
+    sidePanel.classList.toggle("open");
+    fab.classList.toggle("active");
+  });
+  gameArea.appendChild(fab);
+
+  // Close panel when clicking outside
+  document.addEventListener("click", (e) => {
+    const t = e.target as Node;
+    if (sidePanel.classList.contains("open") &&
+        !sidePanel.contains(t) && !fab.contains(t) &&
+        !(t as HTMLElement).closest?.(".admin-overlay")) {
+      sidePanel.classList.remove("open");
+      fab.classList.remove("active");
+    }
+  });
+
   const buildButtons = new Map<string, HTMLButtonElement>();
 
   function setLoadingUI(on: boolean): void {
