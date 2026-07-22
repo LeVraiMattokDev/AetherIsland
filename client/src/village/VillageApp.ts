@@ -48,7 +48,7 @@ export function mountVillageApp(root: HTMLElement, me: MeInfo, onLogout: () => v
 
   const thStat = document.createElement("div");
   thStat.className = "stat th";
-  thStat.textContent = "🏛 HDV 1";
+  thStat.innerHTML = '<span class="icon" style="display:inline-block;width:22px;height:22px;background:url(/assets/ui/icon-hdv.png) center/contain no-repeat;vertical-align:middle;margin-right:4px;"></span> HDV 1';
 
   // Resource row — CoC style
   const resRow = document.createElement("div");
@@ -56,12 +56,12 @@ export function mountVillageApp(root: HTMLElement, me: MeInfo, onLogout: () => v
 
   const goldEl = document.createElement("div");
   goldEl.className = "res-item gold";
-  goldEl.textContent = "🪙 0";
+  goldEl.innerHTML = '<span class="icon gold"></span> 0';
   resRow.appendChild(goldEl);
 
   const elixirEl = document.createElement("div");
   elixirEl.className = "res-item elixir";
-  elixirEl.textContent = "💜 0";
+  elixirEl.innerHTML = '<span class="icon elixir"></span> 0';
   resRow.appendChild(elixirEl);
 
   const prodStat = statEl("prod");
@@ -436,12 +436,12 @@ export function mountVillageApp(root: HTMLElement, me: MeInfo, onLogout: () => v
 
   function updateTopbar(): void {
     if (!village) return;
-    thStat.textContent = `🏛 HDV ${village.townHallLevel}`;
-    goldEl.textContent = `🪙 ${Math.floor(village.gold)} / ${Math.floor(village.goldCapacity)}`;
-    elixirEl.textContent = `💜 ${Math.floor(village.elixir)} / ${Math.floor(village.elixirCapacity)}`;
+    thStat.innerHTML = `<span class="icon" style="display:inline-block;width:22px;height:22px;background:url(/assets/ui/icon-hdv.png) center/contain no-repeat;vertical-align:middle;margin-right:4px;"></span> HDV ${village.townHallLevel}`;
+    goldEl.innerHTML = `<span class="icon gold"></span> ${Math.floor(village.gold)} / ${Math.floor(village.goldCapacity)}`;
+    elixirEl.innerHTML = `<span class="icon elixir"></span> ${Math.floor(village.elixir)} / ${Math.floor(village.elixirCapacity)}`;
     prodStat.textContent = `+${Math.round(village.goldProdPerMin)}/min · +${Math.round(village.elixirProdPerMin)}/min`;
     dpsStat.textContent = `⚔ ${Math.round(village.dps)} DPS`;
-    workersStat.textContent = `👷 ${village.workersBusy}/${village.workers}`;
+    workersStat.innerHTML = `<span class="icon" style="display:inline-block;width:18px;height:18px;background:url(/assets/ui/icon-worker.png) center/contain no-repeat;vertical-align:middle;margin-right:2px;"></span> ${village.workersBusy}/${village.workers}`;
   }
 
   async function doAction<T>(action: () => Promise<T>, btn?: HTMLButtonElement): Promise<T> {
