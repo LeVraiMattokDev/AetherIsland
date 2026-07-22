@@ -55,6 +55,12 @@ export class IsoScene extends Phaser.Scene {
 
   private tooltipEl: HTMLElement | null = null;
 
+  // Zoom
+  private minZoom = 0.4;
+  private maxZoom = 2.0;
+  private zoomSpeed = 0.001;
+  private lastPinchDist = 0;
+
   constructor(private callbacks: IsoCallbacks) {
     super("iso");
   }
@@ -62,6 +68,9 @@ export class IsoScene extends Phaser.Scene {
   create(): void {
     this.cameras.main.setBackgroundColor("#10141f");
     this.gfx = this.add.graphics();
+
+    // Zoom initial centré
+    this.cameras.main.setZoom(1);
 
     // Fond de décor (ciel, île volante, nuages)
     this.load.image("background", "/assets/textures/background.png");
@@ -81,6 +90,13 @@ export class IsoScene extends Phaser.Scene {
         this.callbacks.onCancelBuild();
         return;
       }
+      // Pinch start : si 2 doigts
+      if (this.input.pointer1?.isDown && this.input.pointer2?.isDown) {
+        this.lastPinchDist = Phaser.Math.Distance.Between(
+          this.input.pointer1.x, this.input.pointer1.y,
+          this.input.pointer2.x, this.input.pointer2.y,
+        );
+      }
       this.dragStartX = p.x;
       this.dragStartY = p.y;
       this.isDragging = false;
@@ -89,14 +105,27 @@ export class IsoScene extends Phaser.Scene {
     });
 
     this.input.on("pointermove", (p: Phaser.Input.Pointer) => {
+      // Pinch zoom
+      if (this.input.pointer1?.isDown && this.input.pointer2?.isDown) {
+        const dist = Phaser.Math.Distance.Between(
+          this.input.pointer1.x, this.input.pointer1.y,
+          this.input.pointer2.x, this.input.pointer2.y,
+        );
+        if (this.lastPinchDist > 0) {
+          const delta = dist - this.lastPinchDist;
+          this.adjustZoom(delta * 0.01);
+        }
+        this.lastPinchDist = dist;
+        return;
+      }
       const pointerDown = p.isDown && !p.rightButtonDown();
       if (pointerDown) {
         const dx = p.x - this.dragStartX;
         const dy = p.y - this.dragStartY;
         if (Math.abs(dx) > this.dragThreshold || Math.abs(dy) > this.dragThreshold) {
           this.isDragging = true;
-          this.cameras.main.scrollX = this.camStartX - dx;
-          this.cameras.main.scrollY = this.camStartY - dy;
+          this.cameras.main.scrollX = this.camStartX - dx / this.cameras.main.zoom;
+          this.cameras.main.scrollY = this.camStartY - dy / this.cameras.main.zoom;
         }
       }
       this.hoverCell = this.screenToGrid(p.x, p.y);
@@ -104,7 +133,10 @@ export class IsoScene extends Phaser.Scene {
     });
 
     this.input.on("pointerup", (p: Phaser.Input.Pointer) => {
-      if (this.isDragging || p.rightButtonDown()) return;
+      // Si on relâche un doigt après un pinch, ne pas déclencher de clic
+      const wasPinching = this.lastPinchDist > 0;
+      this.lastPinchDist = 0;
+      if (wasPinching || this.isDragging || p.rightButtonDown()) return;
       const cell = this.screenToGrid(p.x, p.y);
       if (cell) this.handleClick(cell.x, cell.y);
     });
@@ -116,7 +148,19 @@ export class IsoScene extends Phaser.Scene {
 
     this.input.mouse?.disableContextMenu();
 
+    // Molette de souris pour zoomer/dézoomer
+    this.input.on("wheel", (_pointer: Phaser.Input.Pointer, _gos: any[], _dx: number, dy: number) => {
+      this.adjustZoom(-dy * 0.001);
+    });
+
     this.preloadTileTextures();
+  }
+
+  /** Ajuste le zoom en le clampant entre min et max */
+  private adjustZoom(delta: number): void {
+    const cam = this.cameras.main;
+    const newZoom = Phaser.Math.Clamp(cam.zoom + delta * cam.zoom, this.minZoom, this.maxZoom);
+    cam.setZoom(newZoom);
   }
 
   /** Pré-charge les textures de terrain et crée les images de tuiles */

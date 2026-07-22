@@ -111,8 +111,8 @@ export const RESOURCE_LABELS: Record<string, string> = { gold: "Or", elixir: "É
 export const RESOURCE_COLORS: Record<string, number> = { gold: 0xf2c14e, elixir: 0xc471ed };
 export const RESOURCE_COLORS_CSS: Record<string, string> = { gold: "#f2c14e", elixir: "#c471ed" };
 
-export const GRID_COLS = 12;
-export const GRID_ROWS = 9;
+export const GRID_COLS = 20;
+export const GRID_ROWS = 15;
 export const EDITABLE_CATEGORIES = ["resource", "storage", "defense"] as const;
 export const CATEGORY_LABELS: Record<string, string> = {
   resource: "Ressources",

@@ -1,5 +1,5 @@
-export const GRID_COLS = 12;
-export const GRID_ROWS = 9;
+export const GRID_COLS = 20;
+export const GRID_ROWS = 15;
 
 export const RESOURCES = ["gold", "elixir"] as const;
 export type ResourceKey = (typeof RESOURCES)[number];
