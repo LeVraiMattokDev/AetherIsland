@@ -165,7 +165,7 @@ export class IsoScene extends Phaser.Scene {
 
   /** Pré-charge les textures de terrain et crée les images de tuiles */
   private preloadTileTextures(): void {
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 2; i++) {
       const url = tileAssetUrl(i);
       const key = `tile:${i}`;
       if (this.textures.exists(key)) continue;
@@ -196,7 +196,7 @@ export class IsoScene extends Phaser.Scene {
       const row: Phaser.GameObjects.Image[] = [];
       for (let x = 0; x < GRID_COLS; x++) {
         const fromCenter = iso(x + 0.5, y + 0.5);
-        const tileIdx = (x + y) % 4;
+        const tileIdx = (x + y) % 2;
         const key = `tile:${tileIdx}`;
         if (!this.textures.exists(key)) continue;
         const img = this.add.image(fromCenter.x, fromCenter.y, key)
