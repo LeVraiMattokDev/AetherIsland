@@ -45,44 +45,38 @@ export function mountVillageApp(root: HTMLElement, me: MeInfo, onLogout: () => v
 
   const topbar = document.createElement("div");
   topbar.className = "topbar";
-  screen.appendChild(topbar);
 
   const thStat = document.createElement("div");
   thStat.className = "stat th";
+  thStat.textContent = "🏛 HDV 1";
 
-  const goldStat = statEl("gold");
-  const elixirStat = statEl("elixir");
+  // Resource row — CoC style
+  const resRow = document.createElement("div");
+  resRow.className = "res-row";
+
+  const goldEl = document.createElement("div");
+  goldEl.className = "res-item gold";
+  goldEl.textContent = "🪙 0";
+  resRow.appendChild(goldEl);
+
+  const elixirEl = document.createElement("div");
+  elixirEl.className = "res-item elixir";
+  elixirEl.textContent = "💜 0";
+  resRow.appendChild(elixirEl);
+
   const prodStat = statEl("prod");
   const dpsStat = statEl("dps");
   const workersStat = statEl("workers");
 
-  const goldBarWrap = document.createElement("div");
-  goldBarWrap.className = "resource-bar-wrap";
-  const goldBar = document.createElement("div");
-  goldBar.className = "resource-bar";
-  const goldBarFill = document.createElement("div");
-  goldBarFill.className = "resource-bar-fill gold";
-  goldBarFill.style.width = "0%";
-  goldBar.appendChild(goldBarFill);
-  goldBarWrap.appendChild(goldBar);
-  goldBarWrap.appendChild(goldStat);
-
-  const elixirBarWrap = document.createElement("div");
-  elixirBarWrap.className = "resource-bar-wrap";
-  const elixirBar = document.createElement("div");
-  elixirBar.className = "resource-bar";
-  const elixirBarFill = document.createElement("div");
-  elixirBarFill.className = "resource-bar-fill elixir";
-  elixirBarFill.style.width = "0%";
-  elixirBar.appendChild(elixirBarFill);
-  elixirBarWrap.appendChild(elixirBar);
-  elixirBarWrap.appendChild(elixirStat);
-
-  topbar.append(thStat, goldBarWrap, elixirBarWrap, prodStat, dpsStat, workersStat);
+  topbar.append(thStat, resRow, prodStat, dpsStat, workersStat);
 
   const feedback = document.createElement("div");
   feedback.className = "feedback";
   topbar.appendChild(feedback);
+
+  // Right side
+  const rightSide = document.createElement("div");
+  rightSide.className = "topbar-right";
 
   if (me.isAdmin) {
     const adminBtn = document.createElement("button");
@@ -98,21 +92,28 @@ export function mountVillageApp(root: HTMLElement, me: MeInfo, onLogout: () => v
         setLoadingUI(false);
       });
     });
-    topbar.appendChild(adminBtn);
+    rightSide.appendChild(adminBtn);
   }
 
   const userLabel = document.createElement("div");
   userLabel.className = "user-label";
   userLabel.textContent = "👤 " + me.displayName;
-  topbar.appendChild(userLabel);
+  rightSide.appendChild(userLabel);
 
   const logoutBtn = document.createElement("button");
   logoutBtn.textContent = "Déconnexion";
+  logoutBtn.style.fontSize = "11px";
+  logoutBtn.style.padding = "3px 8px";
   logoutBtn.addEventListener("click", async () => {
     await api.logout();
     onLogout();
   });
-  topbar.appendChild(logoutBtn);
+  rightSide.appendChild(logoutBtn);
+
+  topbar.appendChild(rightSide);
+
+  // Ajouter la topbar à l'écran
+  screen.appendChild(topbar);
 
   const body = document.createElement("div");
   body.className = "body";
@@ -436,14 +437,8 @@ export function mountVillageApp(root: HTMLElement, me: MeInfo, onLogout: () => v
   function updateTopbar(): void {
     if (!village) return;
     thStat.textContent = `🏛 HDV ${village.townHallLevel}`;
-    goldStat.textContent = `${Math.floor(village.gold)} / ${Math.floor(village.goldCapacity)}`;
-    elixirStat.textContent = `${Math.floor(village.elixir)} / ${Math.floor(village.elixirCapacity)}`;
-    const gPct = resourceBarPct(village.gold, village.goldCapacity);
-    const ePct = resourceBarPct(village.elixir, village.elixirCapacity);
-    goldBarFill.style.width = `${gPct * 100}%`;
-    goldBarFill.style.background = barColor(gPct);
-    elixirBarFill.style.width = `${ePct * 100}%`;
-    elixirBarFill.style.background = barColor(ePct);
+    goldEl.textContent = `🪙 ${Math.floor(village.gold)} / ${Math.floor(village.goldCapacity)}`;
+    elixirEl.textContent = `💜 ${Math.floor(village.elixir)} / ${Math.floor(village.elixirCapacity)}`;
     prodStat.textContent = `+${Math.round(village.goldProdPerMin)}/min · +${Math.round(village.elixirProdPerMin)}/min`;
     dpsStat.textContent = `⚔ ${Math.round(village.dps)} DPS`;
     workersStat.textContent = `👷 ${village.workersBusy}/${village.workers}`;
