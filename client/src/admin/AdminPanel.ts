@@ -266,7 +266,7 @@ export function mountAdminPanel(root: HTMLElement, onClose: () => void | Promise
       idInput = document.createElement("input");
       idInput.value = isNew ? "" : selectedId;
       idInput.disabled = !isNew;
-      idInput.placeholder = "ex : tour_de_glace";
+      idInput.placeholder = "ex : tour_de_pierre";
       formBox.appendChild(field("Identifiant (unique, minuscules/chiffres/_)", idInput));
 
       nameInput = document.createElement("input");

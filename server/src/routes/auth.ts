@@ -10,6 +10,8 @@ const COOKIE_OPTS = {
   maxAge: 30 * 24 * 60 * 60 * 1000,
 };
 
+const SAFE_NAME_RE = /^[a-zA-Z0-9_\-\u00C0-\u024F\s]+$/;
+
 router.post("/register", (req, res) => {
   const username = String(req.body?.username ?? "").trim();
   const password = String(req.body?.password ?? "");
@@ -17,6 +19,10 @@ router.post("/register", (req, res) => {
 
   if (username.length < 3) {
     res.status(400).json({ ok: false, error: "Le nom d'utilisateur doit contenir au moins 3 caractères." });
+    return;
+  }
+  if (!SAFE_NAME_RE.test(username)) {
+    res.status(400).json({ ok: false, error: "Le nom d'utilisateur contient des caractères non autorisés." });
     return;
   }
   if (password.length < 4) {

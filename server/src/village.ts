@@ -158,8 +158,11 @@ export class Village {
       const before = this.stock(res);
       this.setStock(res, before + amount);
       const added = this.stock(res) - before;
-      if (res === "gold") b.bufGold = amount - added;
-      else b.bufElixir = amount - added;
+      if (res === "gold") b.bufGold = +(amount - added).toFixed(6);
+      else b.bufElixir = +(amount - added).toFixed(6);
+      // Nettoyer les résidus flottants
+      if (Math.abs(b.bufGold) < 1e-9) b.bufGold = 0;
+      if (Math.abs(b.bufElixir) < 1e-9) b.bufElixir = 0;
       if (added > 0) got[res] = added;
     }
     return got;
