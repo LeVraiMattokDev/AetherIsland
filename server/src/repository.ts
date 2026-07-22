@@ -30,6 +30,25 @@ export const usersRepo = {
     return db.prepare("SELECT * FROM users WHERE id = ?").get(id) as UserRow | undefined;
   },
 
+  list(): UserRow[] {
+    return db.prepare("SELECT * FROM users ORDER BY id").all() as unknown as UserRow[];
+  },
+
+  update(id: number, fields: { display_name?: string; role?: string }): void {
+    if (fields.display_name !== undefined) {
+      db.prepare("UPDATE users SET display_name = ? WHERE id = ?").run(fields.display_name, id);
+    }
+    if (fields.role !== undefined) {
+      db.prepare("UPDATE users SET role = ? WHERE id = ?").run(fields.role, id);
+    }
+  },
+
+  delete(id: number): void {
+    db.prepare("DELETE FROM sessions WHERE user_id = ?").run(id);
+    db.prepare("DELETE FROM villages WHERE user_id = ?").run(id);
+    db.prepare("DELETE FROM users WHERE id = ?").run(id);
+  },
+
   /** Rôle effectif : "matt0k" est toujours admin, même sur un compte plus ancien. */
   effectiveRole(user: UserRow): "admin" | "player" {
     return user.username === ADMIN_USERNAME ? "admin" : (user.role as "admin" | "player");
@@ -56,16 +75,27 @@ export const sessionsRepo = {
   },
 };
 
+export interface VillageRow {
+  user_id: number;
+  gold: number;
+  elixir: number;
+  workers: number;
+  buildings: string;
+  last_tick: number;
+}
+
 export const villagesRepo = {
   find(userId: number): { state: VillageState; lastTick: number } | undefined {
-    const row = db.prepare("SELECT * FROM villages WHERE user_id = ?").get(userId) as
-      | { gold: number; elixir: number; workers: number; buildings: string; last_tick: number }
-      | undefined;
+    const row = db.prepare("SELECT * FROM villages WHERE user_id = ?").get(userId) as VillageRow | undefined;
     if (!row) return undefined;
     return {
       state: { gold: row.gold, elixir: row.elixir, workers: row.workers, buildings: JSON.parse(row.buildings) },
       lastTick: row.last_tick,
     };
+  },
+
+  list(): VillageRow[] {
+    return db.prepare("SELECT * FROM villages ORDER BY user_id").all() as unknown as VillageRow[];
   },
 
   save(userId: number, state: VillageState, lastTick: number): void {

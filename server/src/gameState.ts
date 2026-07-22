@@ -3,17 +3,11 @@ import { workerCost } from "./constants.js";
 import { customBuildingsRepo, villagesRepo } from "./repository.js";
 import { Village } from "./village.js";
 
-/** Catalogue partagé (chargé une fois au démarrage, mis à jour par l'admin). */
 export const catalog = new Catalog();
 catalog.loadOverrides(customBuildingsRepo.loadAll());
 
-const MAX_OFFLINE_SECONDS = 60 * 60 * 24 * 14; // 14 jours, garde-fou anti-débordement
+const MAX_OFFLINE_SECONDS = 60 * 60 * 24 * 14;
 
-/**
- * Charge le village d'un joueur et fait avancer sa production/ses
- * chantiers du temps écoulé depuis la dernière lecture (le serveur est
- * l'autorité : la production continue même hors-ligne, comme dans CoC).
- */
 export function loadTickedVillage(userId: number): Village {
   const row = villagesRepo.find(userId);
   const now = Date.now() / 1000;
@@ -34,7 +28,6 @@ export function saveVillage(userId: number, village: Village): void {
   villagesRepo.save(userId, village.state, Date.now() / 1000);
 }
 
-/** DTO envoyé au client : état + valeurs dérivées (capacité, production, DPS...). */
 export function villageView(village: Village) {
   return {
     gold: village.stock("gold"),
@@ -48,6 +41,7 @@ export function villageView(village: Village) {
     workersBusy: village.workersBusy(),
     workersFree: village.workersFree(),
     nextWorkerCost: workerCost(village.state.workers),
+    townHallLevel: village.townHallLevel(),
     buildings: village.state.buildings.map((b, index) => ({
       index,
       id: b.id,

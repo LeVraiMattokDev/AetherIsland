@@ -21,6 +21,7 @@ export interface BuildingDef extends BuildingLevelStats {
   color: string;
   icon: string;
   asset?: string;
+  requiredThLevel?: number;
   levels?: BuildingLevelStats[];
 }
 
@@ -49,6 +50,7 @@ export interface VillageView {
   workersBusy: number;
   workersFree: number;
   nextWorkerCost: number;
+  townHallLevel: number;
   buildings: BuildingInstanceView[];
 }
 
@@ -65,6 +67,44 @@ export interface ActionResult {
   error?: string;
   village?: VillageView;
   got?: ResourceAmounts;
+}
+
+export interface AdminUser {
+  id: number;
+  username: string;
+  displayName: string;
+  role: string;
+  createdAt: number;
+}
+
+export interface AdminVillageListItem {
+  userId: number;
+  username: string;
+  displayName: string;
+  gold: number;
+  elixir: number;
+  workers: number;
+  buildingCount: number;
+  lastTick: number;
+}
+
+export interface BuildingInstanceData {
+  id: string;
+  x: number;
+  y: number;
+  level: number;
+  bufGold: number;
+  bufElixir: number;
+  timeLeft: number;
+  upgradeTimeLeft: number;
+}
+
+export interface AdminVillageDetail {
+  gold: number;
+  elixir: number;
+  workers: number;
+  buildings: BuildingInstanceData[];
+  lastTick: number;
 }
 
 export const RESOURCE_LABELS: Record<string, string> = { gold: "Or", elixir: "Élixir" };

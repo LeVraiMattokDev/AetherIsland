@@ -9,7 +9,6 @@ export const START_ELIXIR = 500;
 
 export const START_WORKERS = 2;
 export const MAX_WORKERS = 6;
-// Coût en or du 3e, 4e, 5e et 6e ouvrier (index 0 -> 3e ouvrier, etc.).
 export const WORKER_COSTS = [500, 1200, 2500, 5000];
 
 export function workerCost(currentCount: number): number {
@@ -17,8 +16,6 @@ export function workerCost(currentCount: number): number {
   return WORKER_COSTS[currentCount - START_WORKERS];
 }
 
-// Le pseudo "matt0k" (n'importe quelle casse) est toujours admin, même sur
-// un compte créé avant l'introduction du panneau d'administration.
 export const ADMIN_USERNAME = "matt0k";
 
 export const EDITABLE_CATEGORIES = ["resource", "storage", "defense"] as const;

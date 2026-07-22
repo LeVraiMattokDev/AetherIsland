@@ -18,9 +18,7 @@ export interface BuildingInstance {
   level: number;
   bufGold: number;
   bufElixir: number;
-  /** Temps de chantier initial restant (s). Tant que > 0, non fonctionnel. */
   timeLeft: number;
-  /** Temps d'amélioration restant (s). Le bâtiment reste fonctionnel pendant. */
   upgradeTimeLeft: number;
 }
 
@@ -38,7 +36,6 @@ export interface ActionResult {
 
 const clamp = (v: number, min: number, max: number) => Math.min(Math.max(v, min), max);
 
-/** Miroir de Village.gd (Godot) : ressources, bâtiments, production, ouvriers, niveaux. */
 export class Village {
   constructor(public state: VillageState, private catalog: Catalog) {}
 
@@ -81,7 +78,10 @@ export class Village {
     return v;
   }
 
-  // --- Économie ------------------------------------------------------------
+  townHallLevel(): number {
+    const th = this.state.buildings.find((b) => b.id === "town_hall");
+    return th?.level ?? 1;
+  }
 
   stock(res: ResourceKey): number {
     return res === "gold" ? this.state.gold : this.state.elixir;
@@ -118,7 +118,6 @@ export class Village {
     }
   }
 
-  /** Fait progresser les chantiers/améliorations et la production. */
   tick(delta: number): void {
     if (delta <= 0) return;
     for (const b of this.state.buildings) {
@@ -132,8 +131,6 @@ export class Village {
         if (b.upgradeTimeLeft <= 0) {
           b.level += 1;
         }
-        // Pas de `continue` : le bâtiment reste fonctionnel à son niveau
-        // courant pendant toute la durée de l'amélioration.
       }
 
       const stats = this.catalog.statsAt(b.id, b.level);
@@ -199,7 +196,12 @@ export class Village {
     if (this.buildingAt(x, y) !== -1) return { ok: false, error: "Case déjà occupée." };
     const def = this.catalog.getDef(id);
     if (this.countOf(id) >= (def.maxCount ?? 0)) {
-      return { ok: false, error: "Quantité maximale atteinte pour le niveau 1." };
+      return { ok: false, error: "Quantité maximale atteinte." };
+    }
+    const thLevel = this.townHallLevel();
+    const required = def.requiredThLevel ?? 1;
+    if (thLevel < required) {
+      return { ok: false, error: `Niveau HDV insuffisant (requis : ${required}).` };
     }
     if (!this.canAfford(def.cost ?? {})) return { ok: false, error: "Ressources insuffisantes." };
     if ((def.buildTime ?? 0) > 0 && this.workersFree() <= 0) {

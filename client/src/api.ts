@@ -73,4 +73,34 @@ export const api = {
     });
     return res.json();
   },
+
+  adminUsers: () =>
+    request<{ ok: boolean; users: Array<{ id: number; username: string; displayName: string; role: string; createdAt: number }> }>("/api/admin/users"),
+
+  adminUserGet: (id: number) =>
+    request<{ ok: boolean; user: { id: number; username: string; displayName: string; role: string; createdAt: number }; village?: { gold: number; elixir: number; workers: number; buildings: Array<{ id: string; x: number; y: number; level: number }>; lastTick: number } }>(`/api/admin/users/${id}`),
+
+  adminUserUpdate: (id: number, data: Record<string, unknown>) =>
+    request<{ ok: boolean; error?: string }>(`/api/admin/users/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
+
+  adminUserDelete: (id: number) =>
+    request<{ ok: boolean; error?: string }>(`/api/admin/users/${id}`, { method: "DELETE" }),
+
+  adminVillages: () =>
+    request<{ ok: boolean; villages: Array<{ userId: number; username: string; displayName: string; gold: number; elixir: number; workers: number; buildingCount: number; lastTick: number }> }>("/api/admin/villages"),
+
+  adminVillageGet: (userId: number) =>
+    request<{ ok: boolean; village: { gold: number; elixir: number; workers: number; buildings: Array<{ id: string; x: number; y: number; level: number; bufGold: number; bufElixir: number; timeLeft: number; upgradeTimeLeft: number }>; lastTick: number } }>(`/api/admin/villages/${userId}`),
+
+  adminVillageUpdate: (userId: number, data: Record<string, unknown>) =>
+    request<{ ok: boolean; error?: string; village?: unknown }>(`/api/admin/villages/${userId}`, { method: "PATCH", body: JSON.stringify(data) }),
+
+  adminVillageAddResources: (userId: number, gold: number, elixir: number) =>
+    request<{ ok: boolean; error?: string }>(`/api/admin/villages/${userId}/add-resources`, { method: "POST", body: JSON.stringify({ gold, elixir }) }),
+
+  adminVillageRemoveBuilding: (userId: number, index: number) =>
+    request<{ ok: boolean; error?: string }>(`/api/admin/villages/${userId}/buildings/${index}`, { method: "DELETE" }),
+
+  adminVillagePlaceBuilding: (userId: number, id: string, x: number, y: number) =>
+    request<{ ok: boolean; error?: string }>(`/api/admin/villages/${userId}/buildings`, { method: "POST", body: JSON.stringify({ id, x, y }) }),
 };

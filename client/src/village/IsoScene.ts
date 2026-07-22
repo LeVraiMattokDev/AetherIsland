@@ -10,8 +10,10 @@ import {
   isoHeight,
   tilePolygon,
   TILE_W,
+  TILE_H,
 } from "./isoMath";
 import { GRID_COLS, GRID_ROWS } from "../types";
+import { buildingAssetUrl, tileAssetUrl } from "../assets";
 
 export interface IsoCallbacks {
   onPlaceRequest: (x: number, y: number) => void;
@@ -26,6 +28,8 @@ interface BuildingVisual {
   image: Phaser.GameObjects.Image;
 }
 
+type TextureSource = "builtin" | "admin" | "none";
+
 export class IsoScene extends Phaser.Scene {
   private gfx!: Phaser.GameObjects.Graphics;
   private visuals = new Map<number, BuildingVisual>();
@@ -35,8 +39,20 @@ export class IsoScene extends Phaser.Scene {
   private defs: Record<string, BuildingDef> = {};
   private fetchedAt = 0;
 
+  /** Cache des sources de texture par ID de bâtiment */
+  private textureCache = new Map<string, { key: string; source: TextureSource }>();
+
   private selectedBuildId: string | null = null;
   private hoverCell: { x: number; y: number } | null = null;
+
+  private dragStartX = 0;
+  private dragStartY = 0;
+  private isDragging = false;
+  private dragThreshold = 5;
+  private camStartX = 0;
+  private camStartY = 0;
+
+  private tooltipEl: HTMLElement | null = null;
 
   constructor(private callbacks: IsoCallbacks) {
     super("iso");
@@ -46,21 +62,58 @@ export class IsoScene extends Phaser.Scene {
     this.cameras.main.setBackgroundColor("#10141f");
     this.gfx = this.add.graphics();
 
-    this.input.on("pointermove", (p: Phaser.Input.Pointer) => {
-      this.hoverCell = gridFromScreen(p.x, p.y);
-    });
-    this.input.on("pointerout", () => {
-      this.hoverCell = null;
-    });
     this.input.on("pointerdown", (p: Phaser.Input.Pointer) => {
       if (p.rightButtonDown()) {
         this.callbacks.onCancelBuild();
         return;
       }
-      const cell = gridFromScreen(p.x, p.y);
+      this.dragStartX = p.x;
+      this.dragStartY = p.y;
+      this.isDragging = false;
+      this.camStartX = this.cameras.main.scrollX;
+      this.camStartY = this.cameras.main.scrollY;
+    });
+
+    this.input.on("pointermove", (p: Phaser.Input.Pointer) => {
+      const pointerDown = p.isDown && !p.rightButtonDown();
+      if (pointerDown) {
+        const dx = p.x - this.dragStartX;
+        const dy = p.y - this.dragStartY;
+        if (Math.abs(dx) > this.dragThreshold || Math.abs(dy) > this.dragThreshold) {
+          this.isDragging = true;
+          this.cameras.main.scrollX = this.camStartX - dx;
+          this.cameras.main.scrollY = this.camStartY - dy;
+        }
+      }
+      this.hoverCell = this.screenToGrid(p.x, p.y);
+      this.updateTooltip(p);
+    });
+
+    this.input.on("pointerup", (p: Phaser.Input.Pointer) => {
+      if (this.isDragging || p.rightButtonDown()) return;
+      const cell = this.screenToGrid(p.x, p.y);
       if (cell) this.handleClick(cell.x, cell.y);
     });
+
+    this.input.on("pointerout", () => {
+      this.hoverCell = null;
+      this.hideTooltip();
+    });
+
     this.input.mouse?.disableContextMenu();
+
+    this.preloadTileTextures();
+  }
+
+  /** Pré-charge les textures de terrain du dossier assets/textures/tiles/ */
+  private preloadTileTextures(): void {
+    for (let i = 0; i < 4; i++) {
+      const url = tileAssetUrl(i);
+      const key = `tile:${i}`;
+      if (this.textures.exists(key)) continue;
+      this.load.image(key, url);
+    }
+    if (this.load.isLoading()) this.load.start();
   }
 
   update(): void {
@@ -75,6 +128,19 @@ export class IsoScene extends Phaser.Scene {
 
   setBuildMode(id: string | null): void {
     this.selectedBuildId = id;
+    if (!id) this.hideTooltip();
+  }
+
+  gridToScreen(gx: number, gy: number): { x: number; y: number } {
+    const pt = iso(gx + 0.5, gy + 0.5);
+    return {
+      x: pt.x - this.cameras.main.scrollX,
+      y: pt.y - this.cameras.main.scrollY,
+    };
+  }
+
+  private screenToGrid(px: number, py: number): { x: number; y: number } | null {
+    return gridFromScreen(px + this.cameras.main.scrollX, py + this.cameras.main.scrollY);
   }
 
   private handleClick(x: number, y: number): void {
@@ -89,7 +155,7 @@ export class IsoScene extends Phaser.Scene {
   private getVisual(index: number): BuildingVisual {
     let v = this.visuals.get(index);
     if (!v) {
-      const label = this.add.text(0, 0, "", { fontSize: "13px", color: "#ffffff" }).setOrigin(0.5);
+      const label = this.add.text(0, 0, "", { fontSize: "16px", color: "#ffffff" }).setOrigin(0.5);
       const badge = this.add
         .text(0, 0, "", { fontSize: "10px", color: "#8fd1ff", backgroundColor: "#000000" })
         .setOrigin(0.5)
@@ -102,15 +168,7 @@ export class IsoScene extends Phaser.Scene {
     return v;
   }
 
-  private ensureTexture(url: string): string {
-    const key = "asset:" + url;
-    if (this.textures.exists(key) || this.loadingTextures.has(key)) return key;
-    this.loadingTextures.add(key);
-    this.load.image(key, url);
-    this.load.once(Phaser.Loader.Events.COMPLETE, () => this.loadingTextures.delete(key));
-    if (!this.load.isLoading()) this.load.start();
-    return key;
-  }
+  // --- Rendu principal -----------------------------------------------------
 
   private redraw(): void {
     this.gfx.clear();
@@ -133,8 +191,91 @@ export class IsoScene extends Phaser.Scene {
     });
     for (const b of sorted) this.drawBuilding(b, elapsedSec);
 
-    if (this.hoverCell) this.drawHover(this.hoverCell.x, this.hoverCell.y);
+    if (this.hoverCell) {
+      if (this.selectedBuildId) {
+        this.drawGhostPreview(this.hoverCell.x, this.hoverCell.y);
+      }
+      this.drawHover(this.hoverCell.x, this.hoverCell.y);
+    }
   }
+
+  private drawGhostPreview(x: number, y: number): void {
+    const id = this.selectedBuildId;
+    if (!id) return;
+    const def = this.defs[id];
+    if (!def) return;
+    const occupied = this.buildings.some((b) => b.x === x && b.y === y);
+    if (occupied) return;
+
+    const poly = tilePolygon(x, y);
+    const color = hexToNum(def.color);
+
+    this.gfx.fillStyle(color, 0.2);
+    this.gfx.fillPoints(poly, true);
+    this.gfx.lineStyle(1, color, 0.3);
+    this.gfx.strokePoints([...poly, poly[0]], false);
+
+    const center = iso(x + 0.5, y + 0.5);
+    this.gfx.fillStyle(0xffffff, 0.15);
+    this.gfx.fillCircle(center.x, center.y, 12);
+  }
+
+  // --- Tooltip ---------------------------------------------------------------
+
+  private updateTooltip(p: Phaser.Input.Pointer): void {
+    if (this.selectedBuildId || this.isDragging) {
+      this.hideTooltip();
+      return;
+    }
+    const cell = this.screenToGrid(p.x, p.y);
+    if (!cell) { this.hideTooltip(); return; }
+    const b = this.buildings.find((bld) => bld.x === cell.x && bld.y === cell.y);
+    if (!b) { this.hideTooltip(); return; }
+    const def = this.defs[b.id];
+    if (!def) { this.hideTooltip(); return; }
+
+    const stats = this.statsForLevel(b, def);
+    const pv = stats.hp ?? 0;
+    const dps = stats.dps ?? 0;
+    const prodParts: string[] = [];
+    if (stats.produces?.gold) prodParts.push(`+${stats.produces.gold}/s Or`);
+    if (stats.produces?.elixir) prodParts.push(`+${stats.produces.elixir}/s Éx`);
+    const prodStr = prodParts.length ? prodParts.join(" ") : "";
+    const isTh = b.id === "town_hall";
+    const name = isTh ? `HDV (niv.${b.level})` : `${def.name} niv.${b.level}`;
+
+    const lines = [`<div class="tt-name">${name}</div>`];
+    if (pv > 0) lines.push(`<div class="tt-row"><span class="tt-label">PV</span><span class="tt-value">${pv}</span></div>`);
+    if (dps > 0) lines.push(`<div class="tt-row"><span class="tt-label">DPS</span><span class="tt-value">${dps}</span></div>`);
+    if (prodStr) lines.push(`<div class="tt-row"><span class="tt-label">Prod.</span><span class="tt-value">${prodStr}</span></div>`);
+    if (stats.bufferCapacity && (b.bufGold > 0 || b.bufElixir > 0)) {
+      const stored = b.bufGold + b.bufElixir;
+      const pct = Math.round(stored / stats.bufferCapacity * 100);
+      lines.push(`<div class="tt-row"><span class="tt-label">Réserve</span><span class="tt-value">${Math.floor(stored)}/${stats.bufferCapacity} (${pct}%)</span></div>`);
+    }
+    if (b.timeLeft > 0) lines.push(`<div class="tt-row"><span class="tt-label">Chantier</span><span class="tt-value">${Math.ceil(b.timeLeft)}s</span></div>`);
+    if (b.upgradeTimeLeft > 0) lines.push(`<div class="tt-row"><span class="tt-label">Amélioration</span><span class="tt-value">${Math.ceil(b.upgradeTimeLeft)}s</span></div>`);
+
+    this.showTooltip(p.x + 16, p.y - 10, lines.join(""));
+  }
+
+  private showTooltip(x: number, y: number, html: string): void {
+    if (!this.tooltipEl) {
+      this.tooltipEl = document.createElement("div");
+      this.tooltipEl.className = "tooltip";
+      document.body.appendChild(this.tooltipEl);
+    }
+    this.tooltipEl.innerHTML = html;
+    this.tooltipEl.style.left = Math.min(x, window.innerWidth - 230) + "px";
+    this.tooltipEl.style.top = Math.max(4, Math.min(y, window.innerHeight - 120)) + "px";
+    this.tooltipEl.style.display = "block";
+  }
+
+  private hideTooltip(): void {
+    if (this.tooltipEl) this.tooltipEl.style.display = "none";
+  }
+
+  // --- Rendu simplifié (2D isométrique) ------------------------------------
 
   private drawBuilding(b: BuildingInstanceView, elapsedSec: number): void {
     const def = this.defs[b.id];
@@ -145,26 +286,27 @@ export class IsoScene extends Phaser.Scene {
     const predUpgradeLeft = underConstruction ? 0 : Math.max(0, b.upgradeTimeLeft - elapsedSec);
     const upgrading = !underConstruction && predUpgradeLeft > 0;
 
-    const floorPoly = tilePolygon(b.x, b.y);
-    let height = isoHeight(b.id, def.category);
-    let color = hexToNum(def.color);
-    if (underConstruction) {
-      height *= 0.35;
-      color = darken(color, 0.55);
-    }
-    const topPoly = floorPoly.map((p) => ({ x: p.x, y: p.y - height }));
+    const justCompleted = !underConstruction && b.timeLeft > 0 && predTimeLeft <= 0 && elapsedSec < 0.5;
+    const justUpgraded = !underConstruction && !upgrading && b.upgradeTimeLeft > 0 && predUpgradeLeft <= 0 && elapsedSec < 0.5;
 
-    this.gfx.fillStyle(darken(color, 0.35), 1);
-    this.gfx.fillPoints([floorPoly[3], floorPoly[2], topPoly[2], topPoly[3]], true);
-    this.gfx.fillStyle(darken(color, 0.15), 1);
-    this.gfx.fillPoints([floorPoly[1], floorPoly[2], topPoly[2], topPoly[1]], true);
-    this.gfx.fillStyle(color, 1);
-    this.gfx.fillPoints(topPoly, true);
-    this.gfx.lineStyle(upgrading ? 2 : 1, upgrading ? 0x8fd1ff : 0x000000, upgrading ? 1 : 0.4);
-    this.gfx.strokePoints([...topPoly, topPoly[0]], false);
+    const poly = tilePolygon(b.x, b.y);
+    const color = hexToNum(def.color);
+    const baseColor = underConstruction ? darken(color, 0.55) : color;
 
+    // Base plate colorée (pas d'extrusion 3D)
+    this.gfx.fillStyle(baseColor, 0.85);
+    this.gfx.fillPoints(poly, true);
+    this.gfx.lineStyle(1, darken(baseColor, 0.3), 0.6);
+    this.gfx.strokePoints([...poly, poly[0]], false);
+
+    // Ombre portée
+    const shadowOfs = 4;
+    const shadowPoly = poly.map((p) => ({ x: p.x + shadowOfs, y: p.y + shadowOfs }));
+    this.gfx.fillStyle(0x000000, 0.15);
+    this.gfx.fillPoints(shadowPoly, true);
+
+    // Icône / image au centre
     const center = iso(b.x + 0.5, b.y + 0.5);
-    center.y -= height;
 
     const v = this.getVisual(b.index);
     const depth = 100 + b.x + b.y;
@@ -173,48 +315,97 @@ export class IsoScene extends Phaser.Scene {
     v.countdown.setDepth(depth);
     v.image.setDepth(depth);
 
-    this.drawFace(v, def, center, underConstruction ? 0.7 : 1);
+    const alpha = underConstruction ? 0.65 : 1;
+    this.drawFace(b.id, v, def, center, alpha);
+
+    // Effet de fin de construction
+    if (justCompleted || justUpgraded) {
+      const cx = (poly[0].x + poly[2].x) / 2;
+      const cy = (poly[0].y + poly[2].y) / 2;
+      this.gfx.fillStyle(justCompleted ? 0x6ee7a0 : 0x8fd1ff, 0.35);
+      this.gfx.fillCircle(cx, cy, 16 + elapsedSec * 30);
+    }
 
     if (underConstruction || upgrading) {
       const totalTime = underConstruction ? (def.buildTime ?? 1) : this.nextLevelBuildTime(b, def);
       const remaining = underConstruction ? predTimeLeft : predUpgradeLeft;
       const frac = 1 - remaining / Math.max(totalTime, 0.01);
-      this.drawProgressBar(floorPoly[2], Math.min(Math.max(frac, 0), 1), underConstruction ? 0xf2c14e : 0x8fd1ff);
-      v.countdown.setText(`${Math.ceil(remaining)}s`).setPosition(floorPoly[2].x, floorPoly[2].y - 10).setVisible(true);
+      this.drawProgressBar(poly[2], Math.min(Math.max(frac, 0), 1), underConstruction ? 0xf2c14e : 0x8fd1ff);
+      v.countdown.setText(`${Math.ceil(remaining)}s`).setPosition(poly[2].x, poly[2].y - 10).setVisible(true);
       v.badge.setVisible(false);
     } else {
       v.countdown.setVisible(false);
-      this.drawGauge(b, def, floorPoly[2]);
+      this.drawGauge(b, def, poly[2]);
       if (b.level > 1) {
-        v.badge.setText(`N${b.level}`).setPosition(topPoly[0].x, topPoly[0].y + 10).setVisible(true);
+        v.badge.setText(`N${b.level}`).setPosition(poly[0].x, poly[0].y + 8).setVisible(true);
       } else {
         v.badge.setVisible(false);
       }
     }
   }
 
+  private resolveBuildingTexture(id: string, adminAsset?: string): { key: string; source: TextureSource } | undefined {
+    const cached = this.textureCache.get(id);
+    if (cached) return this.textures.exists(cached.key) ? cached : undefined;
+
+    const builtinUrl = buildingAssetUrl(id);
+    if (builtinUrl) {
+      const builtinKey = `builtin:${id}`;
+      if (this.textures.exists(builtinKey)) {
+        const entry = { key: builtinKey, source: "builtin" as TextureSource };
+        this.textureCache.set(id, entry);
+        return entry;
+      }
+      if (!this.loadingTextures.has(builtinKey)) {
+        this.loadingTextures.add(builtinKey);
+        this.load.image(builtinKey, builtinUrl);
+        if (!this.load.isLoading()) this.load.start();
+      }
+    }
+
+    if (adminAsset) {
+      const adminKey = `admin:${id}`;
+      if (this.textures.exists(adminKey)) {
+        const entry = { key: adminKey, source: "admin" as TextureSource };
+        this.textureCache.set(id, entry);
+        return entry;
+      }
+      if (!this.loadingTextures.has(adminKey)) {
+        this.loadingTextures.add(adminKey);
+        this.load.image(adminKey, adminAsset);
+        if (!this.load.isLoading()) this.load.start();
+      }
+    }
+
+    return undefined;
+  }
+
+  private drawFace(buildingId: string, v: BuildingVisual, def: BuildingDef, center: { x: number; y: number }, alpha: number): void {
+    const tex = this.resolveBuildingTexture(buildingId, def.asset);
+    if (tex && this.textures.exists(tex.key)) {
+      v.image
+        .setTexture(tex.key)
+        .setPosition(center.x, center.y)
+        .setDisplaySize(TILE_W * 0.85, TILE_W * 0.85)
+        .setAlpha(alpha)
+        .setVisible(true);
+      v.label.setVisible(false);
+      return;
+    }
+    if (def.asset && !this.loadingTextures.has(`admin:${buildingId}`)) {
+      const adminKey = `admin:${buildingId}`;
+      this.loadingTextures.add(adminKey);
+      this.load.image(adminKey, def.asset);
+      if (!this.load.isLoading()) this.load.start();
+    }
+    v.image.setVisible(false);
+    v.label.setText(def.icon || "?").setPosition(center.x, center.y).setAlpha(alpha).setVisible(true);
+  }
+
   private nextLevelBuildTime(b: BuildingInstanceView, def: BuildingDef): number {
     const levels = def.levels ?? [];
     const idx = Math.min(Math.max(b.level - 1, 0), Math.max(levels.length - 1, 0));
     return levels[idx]?.buildTime ?? def.buildTime ?? 1;
-  }
-
-  private drawFace(v: BuildingVisual, def: BuildingDef, center: { x: number; y: number }, alpha: number): void {
-    if (def.asset) {
-      const key = this.ensureTexture(def.asset);
-      if (this.textures.exists(key)) {
-        v.image
-          .setTexture(key)
-          .setPosition(center.x, center.y)
-          .setDisplaySize(TILE_W * 0.7, TILE_W * 0.7)
-          .setAlpha(alpha)
-          .setVisible(true);
-        v.label.setVisible(false);
-        return;
-      }
-    }
-    v.image.setVisible(false);
-    v.label.setText(def.icon || "?").setPosition(center.x, center.y).setAlpha(alpha).setVisible(true);
   }
 
   private drawGauge(b: BuildingInstanceView, def: BuildingDef, bottom: { x: number; y: number }): void {
@@ -258,12 +449,12 @@ export class IsoScene extends Phaser.Scene {
     if (this.selectedBuildId) {
       const occupied = this.buildings.some((b) => b.x === x && b.y === y);
       const color = occupied ? 0xef6f6f : 0x6ee7a0;
-      this.gfx.fillStyle(color, 0.28);
+      this.gfx.fillStyle(color, 0.2);
       this.gfx.fillPoints(poly, true);
-      this.gfx.lineStyle(2, color, 1);
+      this.gfx.lineStyle(2, color, 0.8);
       this.gfx.strokePoints([...poly, poly[0]], false);
     } else {
-      this.gfx.fillStyle(0xffffff, 0.12);
+      this.gfx.fillStyle(0xffffff, 0.1);
       this.gfx.fillPoints(poly, true);
     }
   }

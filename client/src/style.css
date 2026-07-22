@@ -8,10 +8,16 @@
   --text-dim: #9aa4bf;
   --text-faint: #7d879e;
   --gold: #f2c14e;
+  --gold-dark: #1a1406;
   --elixir: #c471ed;
   --ok: #6ee7a0;
   --err: #ef6f6f;
   --accent: #8fd1ff;
+  --th-color: #d4af37;
+  --user-label: #c7d0e6;
+  --dps-color: #ef8f6f;
+  --auth-bg: #15192b;
+  --progress-bg: rgba(0,0,0,0.5);
 }
 
 * {
@@ -40,10 +46,15 @@ button {
   padding: 8px 14px;
   cursor: pointer;
   font-size: 13px;
+  transition: border-color 0.15s, opacity 0.15s, background 0.15s;
 }
 
 button:hover:not(:disabled) {
   border-color: var(--accent);
+}
+
+button:active:not(:disabled) {
+  transform: scale(0.97);
 }
 
 button:disabled {
@@ -53,9 +64,36 @@ button:disabled {
 
 button.primary {
   background: var(--gold);
-  color: #1a1406;
+  color: var(--gold-dark);
   border: none;
   font-weight: 600;
+}
+
+button.primary:hover:not(:disabled) {
+  background: #f5cd6b;
+  border-color: transparent;
+}
+
+button.loading {
+  position: relative;
+  color: transparent !important;
+  pointer-events: none;
+}
+
+button.loading::after {
+  content: "";
+  position: absolute;
+  inset: calc(50% - 7px);
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--text-dim);
+  border-top-color: var(--gold);
+  border-radius: 50%;
+  animation: spin 0.6s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
 }
 
 button.toggled {
@@ -78,7 +116,7 @@ input {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #15192b;
+  background: var(--auth-bg);
 }
 
 .auth-box {
@@ -137,18 +175,24 @@ input {
 .topbar {
   display: flex;
   align-items: center;
-  gap: 18px;
-  padding: 10px 18px;
+  gap: 12px;
+  padding: 8px 14px;
   background: var(--panel);
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
+  flex-wrap: wrap;
+  min-height: 40px;
 }
 
 .stat {
-  font-size: 14px;
+  font-size: 13px;
   white-space: nowrap;
 }
 
+.stat.th {
+  color: var(--th-color);
+  font-weight: 600;
+}
 .stat.gold {
   color: var(--gold);
 }
@@ -159,16 +203,43 @@ input {
   color: var(--text-dim);
 }
 .stat.dps {
-  color: #ef8f6f;
+  color: var(--dps-color);
 }
 .stat.workers {
   color: var(--accent);
 }
 
+.resource-bar-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.resource-bar {
+  width: 80px;
+  height: 8px;
+  background: rgba(0, 0, 0, 0.4);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.resource-bar-fill {
+  height: 100%;
+  border-radius: 4px;
+  transition: width 0.3s;
+}
+
+.resource-bar-fill.gold {
+  background: var(--gold);
+}
+.resource-bar-fill.elixir {
+  background: var(--elixir);
+}
+
 .feedback {
   flex: 1;
   text-align: center;
-  font-size: 13px;
+  font-size: 12px;
   min-height: 16px;
 }
 .feedback.ok {
@@ -179,7 +250,7 @@ input {
 }
 
 .user-label {
-  color: #c7d0e6;
+  color: var(--user-label);
   font-size: 13px;
 }
 
@@ -196,6 +267,7 @@ input {
   align-items: center;
   justify-content: center;
   padding: 24px;
+  position: relative;
 }
 
 .side-panel {
@@ -253,7 +325,156 @@ hr {
 
 .selected-info {
   font-size: 12px;
-  color: #c7d0e6;
+  color: var(--user-label);
+}
+
+/* --- En chantier section --- */
+.active-work-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  padding: 6px 8px;
+  background: var(--panel-2);
+  border-radius: 6px;
+}
+
+.active-work-item .grow {
+  flex: 1;
+}
+
+.active-work-item .time {
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- Tooltip --- */
+.tooltip {
+  position: fixed;
+  pointer-events: none;
+  z-index: 200;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+  max-width: 220px;
+}
+
+.tooltip .tt-name {
+  font-weight: 600;
+  color: var(--gold);
+  margin-bottom: 2px;
+}
+
+.tooltip .tt-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tooltip .tt-label {
+  color: var(--text-faint);
+}
+
+.tooltip .tt-value {
+  color: var(--text);
+}
+
+/* --- Loading overlay --- */
+.loading-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.3);
+  z-index: 10;
+}
+
+.loading-spinner {
+  width: 36px;
+  height: 36px;
+  border: 3px solid var(--border);
+  border-top-color: var(--gold);
+  border-radius: 50%;
+  animation: spin 0.6s linear infinite;
+}
+
+/* --- Admin tabs --- */
+.admin-tabs {
+  display: flex;
+  border-bottom: 1px solid var(--border);
+  padding: 0 12px;
+  flex-shrink: 0;
+}
+
+.admin-tabs button {
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  padding: 10px 16px;
+  background: none;
+  color: var(--text-dim);
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.admin-tabs button:hover {
+  color: var(--text);
+  border-bottom-color: var(--text-faint);
+}
+
+.admin-tabs button.active {
+  color: var(--gold);
+  border-bottom-color: var(--gold);
+}
+
+/* --- Admin table --- */
+.admin-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.admin-table th,
+.admin-table td {
+  padding: 8px 10px;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+}
+
+.admin-table th {
+  color: var(--text-dim);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.admin-table td.actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.admin-table tr:hover {
+  background: var(--panel-2);
+}
+
+.admin-table tr.selected {
+  background: var(--panel-2);
+  outline: 1px solid var(--accent);
+}
+
+.role-admin {
+  color: var(--gold);
+  font-weight: 600;
+}
+
+.role-player {
+  color: var(--text-dim);
 }
 
 /* --- Admin panel --- */
@@ -389,4 +610,33 @@ hr {
 
 .form-message.err {
   color: var(--err);
+}
+
+/* --- Floating text --- */
+.floating-text {
+  position: absolute;
+  pointer-events: none;
+  font-size: 18px;
+  font-weight: 700;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9), 0 0 6px rgba(0, 0, 0, 0.6);
+  animation: float-up 1.2s ease-out forwards;
+  z-index: 100;
+}
+
+@keyframes float-up {
+  0% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-40px) scale(1.1);
+  }
+}
+
+/* --- Completion animation --- */
+@keyframes complete-flash {
+  0% { opacity: 0.8; transform: scale(1); }
+  50% { opacity: 0.4; transform: scale(1.3); }
+  100% { opacity: 0; transform: scale(1.6); }
 }

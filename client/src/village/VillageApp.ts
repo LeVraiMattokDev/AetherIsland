@@ -19,6 +19,16 @@ export interface MeInfo {
 
 const POLL_MS = 1500;
 
+function resourceBarPct(value: number, cap: number): number {
+  return cap > 0 ? Math.min(value / cap, 1) : 0;
+}
+
+function barColor(pct: number): string {
+  if (pct < 0.6) return "var(--ok)";
+  if (pct < 0.85) return "var(--gold)";
+  return "var(--err)";
+}
+
 export function mountVillageApp(root: HTMLElement, me: MeInfo, onLogout: () => void): () => void {
   root.innerHTML = "";
 
@@ -28,8 +38,7 @@ export function mountVillageApp(root: HTMLElement, me: MeInfo, onLogout: () => v
   let selectedBuildId: string | null = null;
   let selectedIndex: number | null = null;
   let feedbackTimer: number | undefined;
-
-  // --- Structure DOM ---------------------------------------------------
+  let loading = true;
 
   const screen = document.createElement("div");
   screen.className = "village-screen";
@@ -38,12 +47,38 @@ export function mountVillageApp(root: HTMLElement, me: MeInfo, onLogout: () => v
   topbar.className = "topbar";
   screen.appendChild(topbar);
 
+  const thStat = document.createElement("div");
+  thStat.className = "stat th";
+
   const goldStat = statEl("gold");
   const elixirStat = statEl("elixir");
   const prodStat = statEl("prod");
   const dpsStat = statEl("dps");
   const workersStat = statEl("workers");
-  topbar.append(goldStat, elixirStat, prodStat, dpsStat, workersStat);
+
+  const goldBarWrap = document.createElement("div");
+  goldBarWrap.className = "resource-bar-wrap";
+  const goldBar = document.createElement("div");
+  goldBar.className = "resource-bar";
+  const goldBarFill = document.createElement("div");
+  goldBarFill.className = "resource-bar-fill gold";
+  goldBarFill.style.width = "0%";
+  goldBar.appendChild(goldBarFill);
+  goldBarWrap.appendChild(goldBar);
+  goldBarWrap.appendChild(goldStat);
+
+  const elixirBarWrap = document.createElement("div");
+  elixirBarWrap.className = "resource-bar-wrap";
+  const elixirBar = document.createElement("div");
+  elixirBar.className = "resource-bar";
+  const elixirBarFill = document.createElement("div");
+  elixirBarFill.className = "resource-bar-fill elixir";
+  elixirBarFill.style.width = "0%";
+  elixirBar.appendChild(elixirBarFill);
+  elixirBarWrap.appendChild(elixirBar);
+  elixirBarWrap.appendChild(elixirStat);
+
+  topbar.append(thStat, goldBarWrap, elixirBarWrap, prodStat, dpsStat, workersStat);
 
   const feedback = document.createElement("div");
   feedback.className = "feedback";
@@ -53,12 +88,14 @@ export function mountVillageApp(root: HTMLElement, me: MeInfo, onLogout: () => v
     const adminBtn = document.createElement("button");
     adminBtn.textContent = "🛠 Admin";
     adminBtn.addEventListener("click", () => {
+      setLoadingUI(true);
       mountAdminPanel(document.body, async () => {
         const c = await api.catalog();
         defs = c.defs;
         buildableByCategory = c.buildableByCategory;
         rebuildCatalogSections();
         if (village) scene.setVillage(village.buildings, defs);
+        setLoadingUI(false);
       });
     });
     topbar.appendChild(adminBtn);
@@ -85,9 +122,17 @@ export function mountVillageApp(root: HTMLElement, me: MeInfo, onLogout: () => v
   gameArea.className = "game-area";
   body.appendChild(gameArea);
 
+  const loadingOverlay = document.createElement("div");
+  loadingOverlay.className = "loading-overlay";
+  const loadingSpinner = document.createElement("div");
+  loadingSpinner.className = "loading-spinner";
+  loadingOverlay.appendChild(loadingSpinner);
+  gameArea.appendChild(loadingOverlay);
+
   const gameContainer = document.createElement("div");
   gameContainer.style.width = `${BOARD_WIDTH}px`;
   gameContainer.style.height = `${BOARD_HEIGHT}px`;
+  gameContainer.style.display = "none";
   gameArea.appendChild(gameContainer);
 
   const sidePanel = document.createElement("div");
@@ -95,8 +140,6 @@ export function mountVillageApp(root: HTMLElement, me: MeInfo, onLogout: () => v
   body.appendChild(sidePanel);
 
   root.appendChild(screen);
-
-  // --- Phaser -------------------------------------------------------------
 
   const scene = new IsoScene({
     onPlaceRequest: (x, y) => void handlePlace(x, y),
@@ -111,7 +154,7 @@ export function mountVillageApp(root: HTMLElement, me: MeInfo, onLogout: () => v
     },
   });
 
-  new Phaser.Game({
+  const phaserGame = new Phaser.Game({
     type: Phaser.AUTO,
     width: BOARD_WIDTH,
     height: BOARD_HEIGHT,
@@ -119,8 +162,6 @@ export function mountVillageApp(root: HTMLElement, me: MeInfo, onLogout: () => v
     backgroundColor: "#10141f",
     scene: [scene],
   });
-
-  // --- Panneau latéral : sections statiques ---------------------------------
 
   sidePanel.innerHTML = "";
   const title = document.createElement("h2");
@@ -142,6 +183,13 @@ export function mountVillageApp(root: HTMLElement, me: MeInfo, onLogout: () => v
   const buyWorkerBtn = document.createElement("button");
   sidePanel.appendChild(buyWorkerBtn);
   buyWorkerBtn.addEventListener("click", () => void handleBuyWorker());
+
+  sidePanel.appendChild(document.createElement("hr"));
+  const activeHead = document.createElement("h3");
+  activeHead.textContent = "En chantier";
+  sidePanel.appendChild(activeHead);
+  const activeBox = document.createElement("div");
+  sidePanel.appendChild(activeBox);
 
   sidePanel.appendChild(document.createElement("hr"));
   const selHead = document.createElement("h3");
@@ -175,9 +223,16 @@ export function mountVillageApp(root: HTMLElement, me: MeInfo, onLogout: () => v
 
   const buildButtons = new Map<string, HTMLButtonElement>();
 
+  function setLoadingUI(on: boolean): void {
+    loading = on;
+    loadingOverlay.style.display = on ? "flex" : "none";
+    gameContainer.style.display = on ? "none" : "block";
+  }
+
   function rebuildCatalogSections(): void {
     catalogBox.innerHTML = "";
     buildButtons.clear();
+    const thLevel = village?.townHallLevel ?? 1;
     for (const cat of EDITABLE_CATEGORIES) {
       const ids = buildableByCategory[cat] ?? [];
       if (ids.length === 0) continue;
@@ -186,9 +241,15 @@ export function mountVillageApp(root: HTMLElement, me: MeInfo, onLogout: () => v
       head.textContent = CATEGORY_LABELS[cat] ?? cat;
       catalogBox.appendChild(head);
       for (const id of ids) {
+        const def = defs[id];
+        if (!def) continue;
+        const required = def.requiredThLevel ?? 1;
+        const locked = thLevel < required;
+
         const btn = document.createElement("button");
         btn.className = "build-btn";
         btn.addEventListener("click", () => {
+          if (locked) return;
           selectedBuildId = selectedBuildId === id ? null : id;
           scene.setBuildMode(selectedBuildId);
           refreshBuildPanel();
@@ -207,11 +268,44 @@ export function mountVillageApp(root: HTMLElement, me: MeInfo, onLogout: () => v
     return parts.length ? "Coût : " + parts.join(", ") : "Gratuit";
   }
 
+  function refreshActiveWorks(): void {
+    if (!village) return;
+    activeBox.innerHTML = "";
+    const works = village.buildings.filter((b) => b.timeLeft > 0 || b.upgradeTimeLeft > 0);
+    if (works.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "hint";
+      empty.textContent = "Aucun chantier en cours.";
+      activeBox.appendChild(empty);
+      return;
+    }
+    for (const b of works) {
+      const def = defs[b.id];
+      const name = def?.name ?? b.id;
+      const isTh = b.id === "town_hall";
+      const label = isTh ? `HDV niv.${b.level}` : `${name}`;
+      const remaining = Math.max(b.timeLeft > 0 ? b.timeLeft : b.upgradeTimeLeft, 0);
+      const row = document.createElement("div");
+      row.className = "active-work-item";
+      const info = document.createElement("div");
+      info.className = "grow";
+      info.textContent = b.timeLeft > 0 ? `${label} (chantier)` : `${label} → niv.${b.level + 1}`;
+      const timeEl = document.createElement("div");
+      timeEl.className = "time";
+      timeEl.textContent = `${Math.ceil(remaining)}s`;
+      row.append(info, timeEl);
+      activeBox.appendChild(row);
+    }
+  }
+
   function refreshBuildPanel(): void {
     if (!village) return;
+    const thLevel = village.townHallLevel;
     for (const [id, btn] of buildButtons) {
       const def = defs[id];
       if (!def) continue;
+      const required = def.requiredThLevel ?? 1;
+      const locked = thLevel < required;
       const placed = village.buildings.filter((b) => b.id === id).length;
       const maxCount = def.maxCount ?? 0;
       const needsWorker = (def.buildTime ?? 0) > 0;
@@ -221,17 +315,26 @@ export function mountVillageApp(root: HTMLElement, me: MeInfo, onLogout: () => v
 
       btn.innerHTML = "";
       const nameEl = document.createElement("div");
-      nameEl.textContent = `${def.name} (${placed}/${maxCount})`;
+      const lockIcon = locked ? "🔒 " : "";
+      nameEl.textContent = `${lockIcon}${def.name} (${placed}/${maxCount})`;
       const costEl = document.createElement("div");
       costEl.className = "cost";
-      costEl.textContent = costText(def.cost) + (noWorker ? " — aucun ouvrier libre" : "");
+      if (locked) {
+        costEl.textContent = `Niveau HDV ${required} requis`;
+        costEl.style.color = "var(--err)";
+      } else {
+        costEl.textContent = costText(def.cost) + (noWorker ? " — aucun ouvrier libre" : "");
+        costEl.style.color = "";
+      }
       btn.append(nameEl, costEl);
 
-      btn.disabled = full || !affordable || noWorker;
+      btn.disabled = locked || full || !affordable || noWorker;
+      btn.style.opacity = locked ? "0.45" : "";
       btn.classList.toggle("toggled", selectedBuildId === id);
     }
     cancelBtn.disabled = selectedBuildId === null;
     refreshWorkersPanel();
+    refreshActiveWorks();
     refreshSelectedPanel();
   }
 
@@ -260,10 +363,14 @@ export function mountVillageApp(root: HTMLElement, me: MeInfo, onLogout: () => v
       return;
     }
     const def = defs[b.id];
-    selectedLabel.textContent = `${def?.name ?? b.id} — niveau ${b.level}`;
+    const name = def?.name ?? b.id;
+    const isTh = b.id === "town_hall";
+    selectedLabel.textContent = isTh
+      ? `${name} — niveau ${b.level} (HDV)`
+      : `${name} — niveau ${b.level}`;
 
     if (b.level >= b.maxLevel) {
-      upgradeBtn.textContent = "Niveau maximum atteint";
+      upgradeBtn.textContent = isTh ? "HDV au niveau maximum" : "Niveau maximum atteint";
       upgradeBtn.disabled = true;
       return;
     }
@@ -282,7 +389,8 @@ export function mountVillageApp(root: HTMLElement, me: MeInfo, onLogout: () => v
       upgradeBtn.textContent = `Amélioration en cours (${Math.ceil(b.upgradeTimeLeft)}s)`;
       upgradeBtn.disabled = true;
     } else if (affordable && !noWorker) {
-      upgradeBtn.textContent = `Améliorer -> niv. ${b.level + 1} (${costText(nextStats?.cost)}, ${nextStats?.buildTime ?? 0}s)`;
+      const prefix = isTh ? "HDV -> niv. " : "Améliorer -> niv. ";
+      upgradeBtn.textContent = `${prefix}${b.level + 1} (${costText(nextStats?.cost)}, ${nextStats?.buildTime ?? 0}s)`;
       upgradeBtn.disabled = false;
     } else {
       upgradeBtn.textContent = noWorker ? "Aucun ouvrier disponible" : "Ressources insuffisantes";
@@ -291,6 +399,23 @@ export function mountVillageApp(root: HTMLElement, me: MeInfo, onLogout: () => v
   }
 
   // --- Actions --------------------------------------------------------------
+
+  let floatingTexts: Array<{ el: HTMLElement; timer: number }> = [];
+
+  function showFloatingText(x: number, y: number, text: string, color: string): void {
+    const el = document.createElement("div");
+    el.className = "floating-text";
+    el.textContent = text;
+    el.style.left = x + "px";
+    el.style.top = y + "px";
+    el.style.color = color;
+    gameArea.appendChild(el);
+    const timer = window.setTimeout(() => {
+      el.remove();
+      floatingTexts = floatingTexts.filter((f) => f.el !== el);
+    }, 1200);
+    floatingTexts.push({ el, timer });
+  }
 
   function showFeedback(text: string, ok: boolean): void {
     feedback.textContent = text;
@@ -310,17 +435,33 @@ export function mountVillageApp(root: HTMLElement, me: MeInfo, onLogout: () => v
 
   function updateTopbar(): void {
     if (!village) return;
-    goldStat.textContent = `Or  ${Math.floor(village.gold)} / ${Math.floor(village.goldCapacity)}`;
-    elixirStat.textContent = `Élixir  ${Math.floor(village.elixir)} / ${Math.floor(village.elixirCapacity)}`;
-    prodStat.textContent = `Prod : +${Math.round(village.goldProdPerMin)} Or/min · +${Math.round(village.elixirProdPerMin)} Éx/min`;
-    dpsStat.textContent = `Défense : ${Math.round(village.dps)} DPS`;
-    workersStat.textContent = `👷 Ouvriers : ${village.workersBusy}/${village.workers} occupés`;
+    thStat.textContent = `🏛 HDV ${village.townHallLevel}`;
+    goldStat.textContent = `${Math.floor(village.gold)} / ${Math.floor(village.goldCapacity)}`;
+    elixirStat.textContent = `${Math.floor(village.elixir)} / ${Math.floor(village.elixirCapacity)}`;
+    const gPct = resourceBarPct(village.gold, village.goldCapacity);
+    const ePct = resourceBarPct(village.elixir, village.elixirCapacity);
+    goldBarFill.style.width = `${gPct * 100}%`;
+    goldBarFill.style.background = barColor(gPct);
+    elixirBarFill.style.width = `${ePct * 100}%`;
+    elixirBarFill.style.background = barColor(ePct);
+    prodStat.textContent = `+${Math.round(village.goldProdPerMin)}/min · +${Math.round(village.elixirProdPerMin)}/min`;
+    dpsStat.textContent = `⚔ ${Math.round(village.dps)} DPS`;
+    workersStat.textContent = `👷 ${village.workersBusy}/${village.workers}`;
+  }
+
+  async function doAction<T>(action: () => Promise<T>, btn?: HTMLButtonElement): Promise<T> {
+    if (btn) btn.classList.add("loading");
+    try {
+      return await action();
+    } finally {
+      if (btn) btn.classList.remove("loading");
+    }
   }
 
   async function handlePlace(x: number, y: number): Promise<void> {
     if (!selectedBuildId) return;
     const def = defs[selectedBuildId];
-    const res = await api.place(selectedBuildId, x, y);
+    const res = await doAction(() => api.place(selectedBuildId!, x, y));
     if (res.ok && res.village) {
       const buildTime = def?.buildTime ?? 0;
       showFeedback(
@@ -339,10 +480,27 @@ export function mountVillageApp(root: HTMLElement, me: MeInfo, onLogout: () => v
     const got = res.got ?? {};
     if (got.gold || got.elixir) {
       const parts: string[] = [];
-      if (got.gold) parts.push(`+${Math.round(got.gold)} ${RESOURCE_LABELS.gold}`);
-      if (got.elixir) parts.push(`+${Math.round(got.elixir)} ${RESOURCE_LABELS.elixir}`);
+      let totalGold = 0;
+      let totalElixir = 0;
+      if (got.gold) {
+        parts.push(`+${Math.round(got.gold)} ${RESOURCE_LABELS.gold}`);
+        totalGold = got.gold;
+      }
+      if (got.elixir) {
+        parts.push(`+${Math.round(got.elixir)} ${RESOURCE_LABELS.elixir}`);
+        totalElixir = got.elixir;
+      }
       showFeedback("Récolté : " + parts.join(", "), true);
       applyVillage(res.village);
+
+      const b = res.village.buildings.find((x) => x.index === index);
+      if (b) {
+        const screen = scene.gridToScreen(b.x, b.y);
+        if (screen) {
+          if (totalGold > 0) showFloatingText(screen.x - 10, screen.y - 40, `+${Math.round(totalGold)}`, "#f2c14e");
+          if (totalElixir > 0) showFloatingText(screen.x + 10, screen.y - 40, `+${Math.round(totalElixir)}`, "#c471ed");
+        }
+      }
       return;
     }
     selectedIndex = index;
@@ -350,18 +508,21 @@ export function mountVillageApp(root: HTMLElement, me: MeInfo, onLogout: () => v
     const b = res.village.buildings.find((x) => x.index === index);
     const def = b ? defs[b.id] : undefined;
     if (b && def) {
+      const isTh = b.id === "town_hall";
+      const prefix = isTh ? "HDV" : def.name;
       if (b.timeLeft > 0) {
-        showFeedback(`${def.name} — en construction (${Math.ceil(b.timeLeft)}s restantes)`, true);
+        showFeedback(`${prefix} — en construction (${Math.ceil(b.timeLeft)}s restantes)`, true);
       } else if (b.upgradeTimeLeft > 0) {
-        showFeedback(`${def.name} (niv. ${b.level}) — amélioration en cours (${Math.ceil(b.upgradeTimeLeft)}s restantes)`, true);
+        showFeedback(`${prefix} (niv. ${b.level}) — amélioration en cours (${Math.ceil(b.upgradeTimeLeft)}s restantes)`, true);
       } else {
-        showFeedback(`${def.name} (niv. ${b.level}) — ${def.hp ?? 0} PV`, true);
+        const thInfo = isTh ? ` (HDV niv.${b.level})` : "";
+        showFeedback(`${def.name} (niv. ${b.level})${thInfo} — ${def.hp ?? 0} PV`, true);
       }
     }
   }
 
   async function handleCollectAll(): Promise<void> {
-    const res = await api.collectAll();
+    const res = await doAction(() => api.collectAll());
     if (!res.ok || !res.village) return;
     const got = res.got ?? {};
     if (!got.gold && !got.elixir) {
@@ -376,7 +537,7 @@ export function mountVillageApp(root: HTMLElement, me: MeInfo, onLogout: () => v
   }
 
   async function handleBuyWorker(): Promise<void> {
-    const res = await api.buyWorker();
+    const res = await doAction(() => api.buyWorker());
     if (res.ok && res.village) {
       showFeedback("Nouvel ouvrier employé !", true);
       applyVillage(res.village);
@@ -387,9 +548,11 @@ export function mountVillageApp(root: HTMLElement, me: MeInfo, onLogout: () => v
 
   async function handleUpgrade(): Promise<void> {
     if (selectedIndex === null) return;
-    const res = await api.upgrade(selectedIndex);
+    const res = await doAction(() => api.upgrade(selectedIndex!));
     if (res.ok && res.village) {
-      showFeedback("Amélioration lancée !", true);
+      const b = res.village.buildings.find((x) => x.index === selectedIndex);
+      const isTh = b?.id === "town_hall";
+      showFeedback(isTh ? "Amélioration de l'Hôtel de Ville lancée !" : "Amélioration lancée !", true);
       applyVillage(res.village);
     } else {
       showFeedback(res.error ?? "Impossible.", false);
@@ -410,6 +573,7 @@ export function mountVillageApp(root: HTMLElement, me: MeInfo, onLogout: () => v
     buildableByCategory = catalogRes.buildableByCategory;
     rebuildCatalogSections();
     applyVillage(villageRes.village);
+    setLoadingUI(false);
   })();
 
   const pollHandle = window.setInterval(async () => {
@@ -417,5 +581,8 @@ export function mountVillageApp(root: HTMLElement, me: MeInfo, onLogout: () => v
     if (res.ok) applyVillage(res.village);
   }, POLL_MS);
 
-  return () => window.clearInterval(pollHandle);
+  return () => {
+    window.clearInterval(pollHandle);
+    phaserGame.destroy(true);
+  };
 }
