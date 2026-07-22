@@ -56,7 +56,7 @@ export class IsoScene extends Phaser.Scene {
   private tooltipEl: HTMLElement | null = null;
 
   // Zoom
-  private minZoom = 0.4;
+  private minZoom = 0.85;
   private maxZoom = 2.0;
   private zoomSpeed = 0.001;
   private lastPinchDist = 0;
@@ -66,7 +66,7 @@ export class IsoScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.cameras.main.setBackgroundColor("#10141f");
+    this.cameras.main.setBackgroundColor("#0f1117");
     this.gfx = this.add.graphics();
 
     // Zoom initial centré

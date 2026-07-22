@@ -266,6 +266,9 @@ input:focus {
   position: relative;
   background: #0f1117;
 }
+.game-area canvas {
+  display: block;
+}
 
 /* Side panel — wood/stone panel like CoC */
 .side-panel {

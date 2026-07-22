@@ -160,7 +160,7 @@ export function mountVillageApp(root: HTMLElement, me: MeInfo, onLogout: () => v
     width: BOARD_WIDTH,
     height: BOARD_HEIGHT,
     parent: gameContainer,
-    backgroundColor: "#10141f",
+    backgroundColor: "#0f1117",
     scene: [scene],
   });
 
