@@ -461,7 +461,6 @@ export class IsoScene extends Phaser.Scene {
       v.image
         .setTexture(tex.key)
         .setPosition(center.x, center.y)
-        .setOrigin(0.5, 1.0)
         .setDisplaySize(TILE_W * 0.85, TILE_W * 0.85)
         .setAlpha(alpha)
         .setVisible(true);
