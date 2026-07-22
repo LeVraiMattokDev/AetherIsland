@@ -212,8 +212,9 @@ export class IsoScene extends Phaser.Scene {
   }
 
   private screenToGrid(px: number, py: number): { x: number; y: number } | null {
-    const cam = this.cameras.main;
-    return gridFromScreen(cam.scrollX + px / cam.zoom, cam.scrollY + py / cam.zoom);
+    // getWorldPoint convertit les coordonnées écran en monde (gère zoom + scroll)
+    const world = this.cameras.main.getWorldPoint(px, py);
+    return gridFromScreen(world.x, world.y);
   }
 
   private handleClick(x: number, y: number): void {
