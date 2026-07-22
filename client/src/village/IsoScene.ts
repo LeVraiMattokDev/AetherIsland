@@ -34,6 +34,7 @@ export class IsoScene extends Phaser.Scene {
   private gfx!: Phaser.GameObjects.Graphics;
   private visuals = new Map<number, BuildingVisual>();
   private loadingTextures = new Set<string>();
+  private tileImages: Phaser.GameObjects.Image[][] = [];
 
   private buildings: BuildingInstanceView[] = [];
   private defs: Record<string, BuildingDef> = {};
@@ -61,6 +62,19 @@ export class IsoScene extends Phaser.Scene {
   create(): void {
     this.cameras.main.setBackgroundColor("#10141f");
     this.gfx = this.add.graphics();
+
+    // Fond de décor (ciel, île volante, nuages)
+    this.load.image("background", "/assets/textures/background.png");
+    this.load.start();
+
+    // Placer le fond une fois chargé
+    this.load.once("complete", () => {
+      if (this.textures.exists("background")) {
+        this.add.image(BOARD_WIDTH / 2, BOARD_HEIGHT / 2, "background")
+          .setDepth(-10)
+          .setDisplaySize(BOARD_WIDTH, BOARD_HEIGHT);
+      }
+    });
 
     this.input.on("pointerdown", (p: Phaser.Input.Pointer) => {
       if (p.rightButtonDown()) {
@@ -105,7 +119,7 @@ export class IsoScene extends Phaser.Scene {
     this.preloadTileTextures();
   }
 
-  /** Pré-charge les textures de terrain du dossier assets/textures/tiles/ */
+  /** Pré-charge les textures de terrain et crée les images de tuiles */
   private preloadTileTextures(): void {
     for (let i = 0; i < 4; i++) {
       const url = tileAssetUrl(i);
@@ -113,7 +127,80 @@ export class IsoScene extends Phaser.Scene {
       if (this.textures.exists(key)) continue;
       this.load.image(key, url);
     }
+    // Pré-charge les éléments de décor
+    const decorAssets = [
+      ["decor:tree", "/assets/textures/tree.png"],
+      ["decor:rock", "/assets/textures/rock.png"],
+      ["decor:bush", "/assets/textures/bush.png"],
+    ];
+    for (const [key, url] of decorAssets) {
+      if (!this.textures.exists(key)) this.load.image(key, url);
+    }
+    // Quand toutes les textures sont chargées, créer les images de tuiles + décor
+    this.load.once("complete", () => {
+      this.createTileImages();
+      this.createDecor();
+    });
     if (this.load.isLoading()) this.load.start();
+  }
+
+  /** Crée les images de tuiles une fois pour toutes (appelé après chargement) */
+  private createTileImages(): void {
+    if (this.tileImages.length > 0) return;
+
+    for (let y = 0; y < GRID_ROWS; y++) {
+      const row: Phaser.GameObjects.Image[] = [];
+      for (let x = 0; x < GRID_COLS; x++) {
+        const fromCenter = iso(x + 0.5, y + 0.5);
+        const tileIdx = (x + y) % 4;
+        const key = `tile:${tileIdx}`;
+        if (!this.textures.exists(key)) continue;
+        const img = this.add.image(fromCenter.x, fromCenter.y, key)
+          .setDepth(0)
+          .setDisplaySize(TILE_W, TILE_H);
+        row.push(img);
+      }
+      this.tileImages.push(row);
+    }
+  }
+
+  /** Place des éléments de décor (arbres, rochers, buissons) sur l'île */
+  private createDecor(): void {
+    const decorTypes = ["decor:tree", "decor:rock", "decor:bush"];
+    const sizes: Record<string, { w: number; h: number }> = {
+      "decor:tree": { w: 48, h: 48 },
+      "decor:rock": { w: 36, h: 24 },
+      "decor:bush": { w: 32, h: 24 },
+    };
+
+    // Positions possibles : bords + quelques cellules intérieures
+    const positions: Array<{ x: number; y: number }> = [];
+
+    // Bordures
+    for (let x = 0; x < GRID_COLS; x++) {
+      positions.push({ x, y: -1 });   // haut
+      positions.push({ x, y: GRID_ROWS + 0 }); // bas
+    }
+    for (let y = 0; y < GRID_ROWS; y++) {
+      positions.push({ x: -1, y });   // gauche
+      positions.push({ x: GRID_COLS, y }); // droite
+    }
+    // coins supplémentaires
+    positions.push({ x: -1, y: -1 });
+    positions.push({ x: GRID_COLS, y: -1 });
+    positions.push({ x: -1, y: GRID_ROWS });
+    positions.push({ x: GRID_COLS, y: GRID_ROWS });
+
+    for (const pos of positions) {
+      const type = decorTypes[Math.floor(Math.random() * decorTypes.length)];
+      const key = type;
+      if (!this.textures.exists(key)) continue;
+      const center = iso(pos.x + 0.5, pos.y + 0.5);
+      const size = sizes[type];
+      this.add.image(center.x, center.y, key)
+        .setDepth(-1)
+        .setDisplaySize(size.w, size.h);
+    }
   }
 
   update(): void {
@@ -173,12 +260,11 @@ export class IsoScene extends Phaser.Scene {
   private redraw(): void {
     this.gfx.clear();
 
+    // Ligne subtile de grille par-dessus les textures
     for (let y = 0; y < GRID_ROWS; y++) {
       for (let x = 0; x < GRID_COLS; x++) {
         const poly = tilePolygon(x, y);
-        this.gfx.fillStyle((x + y) % 2 === 0 ? 0x223052 : 0x263a63, 1);
-        this.gfx.fillPoints(poly, true);
-        this.gfx.lineStyle(1, 0xffffff, 0.05);
+        this.gfx.lineStyle(1, 0xffffff, 0.04);
         this.gfx.strokePoints([...poly, poly[0]], false);
       }
     }
