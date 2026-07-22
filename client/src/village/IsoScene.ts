@@ -72,9 +72,8 @@ export class IsoScene extends Phaser.Scene {
     // Zoom initial centré
     this.cameras.main.setZoom(1);
 
-    // Fond de décor (ciel, île volante, nuages)
+    // Fond de décor
     this.load.image("background", "/assets/textures/background.png");
-    this.load.image("overlay", "/assets/textures/overlay.png");
     this.load.start();
 
     // Placer le fond une fois chargé
@@ -82,12 +81,6 @@ export class IsoScene extends Phaser.Scene {
       if (this.textures.exists("background")) {
         this.add.image(BOARD_WIDTH / 2, BOARD_HEIGHT / 2, "background")
           .setDepth(-10)
-          .setDisplaySize(BOARD_WIDTH, BOARD_HEIGHT);
-      }
-      // Overlay de transition forêt → herbe (par-dessus les tuiles, sous les bâtiments)
-      if (this.textures.exists("overlay")) {
-        this.add.image(BOARD_WIDTH / 2, BOARD_HEIGHT / 2, "overlay")
-          .setDepth(5)
           .setDisplaySize(BOARD_WIDTH, BOARD_HEIGHT);
       }
     });
